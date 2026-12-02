@@ -8,7 +8,8 @@ Postgres. The example stack file puts it behind Traefik.
 
 ## Requirements
 
-- A Docker Swarm. A single-node Swarm (`docker swarm init`) is fine.
+- A Docker Swarm to run Swarmer itself. A single-node Swarm (`docker swarm init`) is fine, and
+  the stacks you deploy can still be plain Compose projects.
 - A reverse proxy that terminates TLS and passes WebSocket upgrades. Logs, terminals, and live
   updates use WebSockets.
 - A directory on a manager for the database and git checkouts.

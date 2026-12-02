@@ -44,6 +44,11 @@ Deploys, validation, drift checks, and restarts run against the endpoint exactly
 locally. An unknown endpoint name shows as a configuration error on the stack. Moving a stack to
 another endpoint doesn't remove it from the old one.
 
+A Compose project on `local` runs on the manager the Swarmer server runs on. With more than one
+manager the server can move to another, and the next deploy starts the project there while the
+old containers keep running. On such a cluster, give Compose projects a host of their own through
+an edge agent.
+
 Endpoints that stacks still use can't be deleted. Deploys to a disconnected endpoint fail at the
 resolve stage, and Swarmer sends an `endpoint.disconnected` notification.
 

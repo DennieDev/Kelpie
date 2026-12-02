@@ -1,6 +1,6 @@
 # Swarmer
 
-Git-driven management UI for Docker and Docker Swarm stacks.
+Git-driven management UI for Docker Swarm stacks and Docker Compose projects.
 
 Swarmer deploys stacks from a git repository, shows exactly what is running and why something
 isn't, and writes changes made in the UI back to git. A failed deploy never changes what's in
