@@ -37,8 +37,10 @@ Point a stack at the endpoint in its `swarmer.yaml`:
 
 ```yaml title="stacks/app/swarmer.yaml"
 endpoint: edge-01
-type: compose
 ```
+
+On a host that isn't a Swarm manager the stack is a Compose project; on a Swarm manager it is a
+Swarm stack, unless `type` says otherwise.
 
 Deploys, validation, drift checks, and restarts run against the endpoint exactly as they do
 locally. An unknown endpoint name shows as a configuration error on the stack. Moving a stack to

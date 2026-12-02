@@ -64,6 +64,18 @@ def credentials_for(repo: Repository, cipher: Cipher) -> Credentials:
     return Credentials()
 
 
+def default_type(stack: Stack, endpoint: Endpoint | None) -> StackType:
+    """The type of a stack whose swarmer.yaml doesn't set one: a Swarm stack where the endpoint
+    is a Swarm manager, a Compose project elsewhere. Once deployed, a stack keeps its type, so a
+    host that joins or leaves a Swarm doesn't switch it."""
+    endpoint_id = endpoint.id if endpoint else None
+    if stack.last_good_revision_id is not None and stack.endpoint_id == endpoint_id:
+        return stack.type
+    if endpoint is None or endpoint.swarm:
+        return StackType.SWARM
+    return StackType.COMPOSE
+
+
 class Syncer:
     def __init__(
         self,
@@ -145,7 +157,7 @@ class Syncer:
             s.path: s for s in await db.scalars(select(Stack).where(Stack.repository_id == repo.id))
         }
         seen: set[str] = set()
-        endpoints = {e.name: e.id for e in await db.scalars(select(Endpoint))}
+        endpoints = {e.name: e for e in await db.scalars(select(Endpoint))}
 
         for path in await mirror.list_dirs(commit, repo.stacks_root):
             files = await mirror.list_files(commit, path)
@@ -185,8 +197,9 @@ class Syncer:
                 )
                 continue
             stack.config_error = None
-            stack.endpoint_id = endpoints.get(endpoint_name)
-            stack.type = stack_settings.type or StackType.SWARM
+            endpoint = endpoints.get(endpoint_name)
+            stack.type = stack_settings.type or default_type(stack, endpoint)
+            stack.endpoint_id = endpoint.id if endpoint else None
             stack.deploy_mode = stack_settings.deploy or repo.default_deploy_mode
             stack.edit_mode = stack_settings.edits or repo.default_edit_mode
             await db.flush()

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from swarmer.crypto import Cipher
@@ -13,6 +13,7 @@ from swarmer.models import (
     Deployment,
     DeploymentStatus,
     DeployMode,
+    Endpoint,
     Repository,
     Revision,
     Stack,
@@ -185,6 +186,50 @@ async def test_removed_folder_marks_stack_removed(env: Env) -> None:
     stacks = await env.stacks()
     assert stacks["web"].removed_at is not None
     assert stacks["api"].removed_at is None
+
+
+async def add_endpoint(env: Env, name: str, *, swarm: bool) -> None:
+    async with env.maker() as db:
+        db.add(Endpoint(name=name, secret_hash="0" * 64, swarm=swarm))
+        await db.commit()
+
+
+async def test_type_defaults_to_what_the_endpoint_runs(env: Env) -> None:
+    await add_endpoint(env, "host", swarm=False)
+    await add_endpoint(env, "cluster", swarm=True)
+    env.origin.write("stacks/blog/compose.yaml", COMPOSE)
+    env.origin.write("stacks/blog/swarmer.yaml", "endpoint: host\n")
+    env.origin.write("stacks/shop/compose.yaml", COMPOSE)
+    env.origin.write("stacks/shop/swarmer.yaml", "endpoint: cluster\n")
+    env.origin.commit("Remote stacks")
+    await env.add_repository()
+    await env.syncer.sync(env.repo_id)
+
+    stacks = await env.stacks()
+    assert stacks["web"].type == StackType.SWARM
+    assert stacks["blog"].type == StackType.COMPOSE
+    assert stacks["shop"].type == StackType.SWARM
+
+
+async def test_deployed_stack_keeps_its_type(env: Env) -> None:
+    await add_endpoint(env, "host", swarm=False)
+    env.origin.write("stacks/blog/compose.yaml", COMPOSE)
+    env.origin.write("stacks/blog/swarmer.yaml", "endpoint: host\n")
+    env.origin.commit("Remote stack")
+    await env.add_repository()
+    await env.syncer.sync(env.repo_id)
+    blog = (await env.stacks())["blog"]
+    async with env.maker() as db:
+        await db.execute(
+            update(Stack)
+            .where(Stack.id == blog.id)
+            .values(last_good_revision_id=(await env.revisions("blog"))[0].id)
+        )
+        await db.execute(update(Endpoint).values(swarm=True))
+        await db.commit()
+
+    await env.syncer.sync(env.repo_id)
+    assert (await env.stacks())["blog"].type == StackType.COMPOSE
 
 
 async def test_invalid_folder_name_is_reported(env: Env) -> None:
