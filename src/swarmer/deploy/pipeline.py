@@ -328,6 +328,9 @@ class Pipeline:
             await self._command(db, deployment, "apply", result)
 
         if stack.type == StackType.SWARM:
+            # The services now have the new spec even if the rollout fails, or this server is
+            # replaced by it, so it is the baseline from here on.
+            await self._snapshot(stack, target.reader)
             # Marks the point after which a restarted server can take this deployment over.
             await self._event(db, deployment, "converge", "info", "Waiting for the rollout.")
             await self._converge(db, deployment, started, timeout, target.reader, target.agents)

@@ -220,6 +220,35 @@ async def test_drift_is_detected_once(env: Env) -> None:
     assert [b["event"] for b in bodies] == ["drift.detected"]
 
 
+async def test_drift_is_not_checked_while_deploying(env: Env) -> None:
+    running = copy.deepcopy(env.reader.service_list[0])
+    async with env.app.state.sessionmaker() as db:
+        stack_id = uuid.UUID(env.stack_id)
+        stack = await db.get(Stack, stack_id)
+        assert stack is not None
+        stack.deployed_spec = snapshot([running], "shop")
+        revision = Revision(
+            stack_id=stack_id, commit="c" * 40, tree="t" * 40, committed_at=datetime.now(UTC)
+        )
+        db.add(revision)
+        await db.flush()
+        db.add(
+            Deployment(
+                stack_id=stack_id,
+                revision_id=revision.id,
+                status=DeploymentStatus.RUNNING,
+                trigger="git",
+            )
+        )
+        await db.commit()
+
+    changed = copy.deepcopy(running)
+    changed["Spec"]["Mode"] = {"Replicated": {"Replicas": 9}}
+    env.reader.service_list = [changed, *env.reader.service_list[1:]]
+    await env.monitor().check_drift()
+    assert (await env.api.get(f"/api/stacks/{env.stack_id}")).json()["drift"] in ([], None)
+
+
 async def test_approvals_are_announced_once(env: Env) -> None:
     await env.channel(name="ops", kind="slack", url=SLACK, subscriptions=[{"event": "*"}])
     async with env.app.state.sessionmaker() as db:

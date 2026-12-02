@@ -296,6 +296,17 @@ async def test_timeout_when_replicas_never_come_up(env: Env) -> None:
     assert d.error.startswith("Timed out waiting for web_web: 0/2 running")
 
 
+async def test_failed_rollout_still_records_baseline(env: Env) -> None:
+    env.reader.service_list = [
+        {**converged_service("web"), "ServiceStatus": {"RunningTasks": 0, "DesiredTasks": 2}}
+    ]
+    deployment_id = await env.setup()
+    assert await env.pipeline.run(deployment_id) == DeploymentStatus.FAILED
+    d = await env.deployment(deployment_id)
+    assert d.stack.deployed_spec is not None
+    assert set(d.stack.deployed_spec) == {"web"}
+
+
 async def test_secrets_env_is_refused_for_now(env: Env) -> None:
     env.origin.write("stacks/web/secrets.env", "TOKEN=ENC[...]\n")
     env.origin.commit("Add secrets")

@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
@@ -97,11 +97,17 @@ class Monitor:
             if not acquired:
                 return
             async with self.sessionmaker() as db:
+                # A deploy under way changes the services before it records the new baseline.
+                deploying = exists().where(
+                    Deployment.stack_id == Stack.id,
+                    Deployment.status == DeploymentStatus.RUNNING,
+                )
                 stacks = await db.scalars(
                     select(Stack).where(
                         Stack.type == StackType.SWARM,
                         Stack.removed_at.is_(None),
                         Stack.deployed_spec.is_not(None),
+                        ~deploying,
                     )
                 )
                 for stack in stacks:
