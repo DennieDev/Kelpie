@@ -206,6 +206,12 @@ async def test_volume_files_stay_inside_the_volume(agent: httpx.AsyncClient) -> 
     assert (await agent.get("/volumes/..%2F..%2Fetc/files")).status_code in (404, 422)
 
 
+async def test_container_inspect(agent: httpx.AsyncClient) -> None:
+    response = await agent.get(f"/containers/{CONTAINER}")
+    assert response.json() == {"Id": CONTAINER}
+    assert (await agent.get("/containers/not-hex")).status_code == 422
+
+
 async def test_container_logs(agent: httpx.AsyncClient) -> None:
     response = await agent.get(f"/containers/{CONTAINER}/logs")
     assert response.json() == {"lines": ["one", "two"]}

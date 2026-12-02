@@ -149,6 +149,23 @@ async def test_container_info(world: World) -> None:
     assert container["finished_at"] is None
 
 
+async def test_task_info_includes_what_the_container_knows(world: World) -> None:
+    world.agents.responses["/containers/c1"] = {
+        "Config": {"Env": ["PATH=/usr/bin", "NGINX_VERSION=1.27"], "Cmd": ["nginx", "-g"]},
+        "State": {"Health": {"Status": "healthy", "Log": [{"Output": "ok\n"}]}},
+        "RestartCount": 3,
+    }
+    task = (await world.client.get(f"/api/stacks/{world.shop}/containers/task-new")).json()
+    assert task["env"] == ["PATH=/usr/bin", "NGINX_VERSION=1.27"]
+    assert task["command"] == ["nginx", "-g"]
+    assert (task["health"], task["health_log"], task["restart_count"]) == ("healthy", "ok", 3)
+
+    world.agents.unreachable.add("node1")
+    task = (await world.client.get(f"/api/stacks/{world.shop}/containers/task-new")).json()
+    assert task["health"] is None
+    assert task["restart_count"] is None
+
+
 async def test_containers_of_other_stacks_are_not_found(world: World) -> None:
     response = await world.client.get(f"/api/stacks/{world.shop}/containers/blog1")
     assert response.status_code == 404

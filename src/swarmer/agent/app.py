@@ -247,6 +247,11 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
             raise HTTPException(status.HTTP_409_CONFLICT, "Not a directory.") from exc
         return VolumeFiles(path="/" + relative, entries=entries, truncated=truncated)
 
+    @app.get("/containers/{container_id}", dependencies=auth)
+    async def container(container_id: str) -> dict[str, Any]:
+        """`docker inspect` of a container on this node."""
+        return dict(await node_docker().container(_container_id(container_id)))
+
     @app.get("/containers/{container_id}/logs", dependencies=auth)
     async def container_logs(
         container_id: str, tail: Tail = 200, timestamps: bool = True

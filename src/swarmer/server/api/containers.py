@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from websockets.exceptions import InvalidHandshake, InvalidStatus
 
-from swarmer.agents.pool import Agents, AgentUnavailable
+from swarmer.agents.pool import AgentError, Agents, AgentUnavailable
 from swarmer.auth.access import Access, Forbidden
 from swarmer.docker import views
 from swarmer.docker.client import ClusterReader, DockerUnavailable, NotFound, NotSwarmManager
@@ -464,6 +464,19 @@ def _swarm_info(located: Located, node_names: Mapping[str, str], service: Obj) -
     )
 
 
+def _add_runtime(info: ContainerInfo, container: Obj) -> None:
+    """Fill in what only the container knows: the image's own settings, health, and restarts."""
+    config = container.get("Config") or {}
+    state = container.get("State") or {}
+    health = state.get("Health") or {}
+    last_check = (health.get("Log") or [{}])[-1]
+    info.command = [*(config.get("Entrypoint") or []), *(config.get("Cmd") or [])]
+    info.env = list(config.get("Env") or [])
+    info.health = health.get("Status")
+    info.health_log = (last_check.get("Output") or "").strip() or None
+    info.restart_count = container.get("RestartCount")
+
+
 def _compose_info(located: Located) -> ContainerInfo:
     c = located.raw
     config = c.get("Config") or {}
@@ -526,7 +539,14 @@ async def container_info(
     _, reader = _target(request.app, stack)
     if stack.type == StackType.SWARM:
         service = await reader.service(located.raw.get("ServiceID", ""))
-        return _swarm_info(located, await _node_names(reader), service)
+        info = _swarm_info(located, await _node_names(reader), service)
+        agents = located.target.agents
+        if located.container_id and located.node_id and agents is not None and agents.enabled:
+            # The container is gone once a task is removed; the spec is all there is then.
+            with contextlib.suppress(AgentUnavailable, AgentError):
+                path = f"/containers/{located.container_id}"
+                _add_runtime(info, await agents.get(located.node_id, path))
+        return info
     info = _compose_info(located)
     _, info.node = await _host(reader)
     return info

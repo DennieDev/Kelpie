@@ -278,6 +278,8 @@ class FakeAgents:
         self.requests: list[tuple[str, str, object]] = []
         self.socket = FakeAgentSocket(["hello\n"])
         self.socket_paths: list[tuple[str, str]] = []
+        # Responses for particular paths, such as container inspect output.
+        self.responses: dict[str, Any] = {}
 
     @property
     def enabled(self) -> bool:
@@ -302,6 +304,8 @@ class FakeAgents:
     async def get(self, node_id: str, path: str, params: dict[str, Any] | None = None) -> Any:
         self._reachable(node_id)
         self.requests.append((node_id, path, params))
+        if path in self.responses:
+            return self.responses[path]
         return {"node": node_id, "path": path, "params": params}
 
     async def post(self, node_id: str, path: str, body: Any) -> Any:
