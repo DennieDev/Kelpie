@@ -467,6 +467,79 @@ const system = {
 	}
 };
 
+const GIB = 1024 ** 3;
+const fs = (path, type, totalGib, percent, docker = false) => {
+	const total = totalGib * GIB;
+	const used = Math.round((total * percent) / 100);
+	return { path, type, total, used, free: total - used, percent, docker };
+};
+
+function hostMetrics(node, i, filesystems, cpuBase, memory) {
+	let x = 7 + i;
+	const noise = () => {
+		x = (x * 1103515245 + 12345) % 2147483648;
+		return x / 2147483648 - 0.5;
+	};
+	const end = now / 1000;
+	const disk = Math.max(...filesystems.map((f) => f.percent));
+	const history = Array.from({ length: 120 }, (_, n) => ({
+		at: end - (119 - n) * 30,
+		cpu: Math.round((cpuBase + 9 * Math.sin(n / 8) + (n > 92 && n < 104 ? 28 : 0) + 6 * noise()) * 10) / 10,
+		memory: Math.round((memory - 1.5 + n / 80 + noise()) * 10) / 10,
+		disk: Math.round((disk - 0.4 + (n / 119) * 0.4) * 10) / 10
+	}));
+	const last = history[history.length - 1];
+	return {
+		key: node.id,
+		name: node.hostname,
+		node_id: node.id,
+		endpoint_id: null,
+		at: end,
+		error: null,
+		history,
+		stats: {
+			cpus: node.cpus,
+			cpu_percent: last.cpu,
+			load: [0.42 * node.cpus * (last.cpu / 50), 0.38 * node.cpus * 0.4, 0.31 * node.cpus * 0.4].map(
+				(v) => Math.round(v * 100) / 100
+			),
+			memory: {
+				total: node.memory_bytes,
+				used: Math.round((node.memory_bytes * last.memory) / 100),
+				available: Math.round((node.memory_bytes * (100 - last.memory)) / 100),
+				swap_total: 2 * GIB,
+				swap_used: 0.1 * GIB
+			},
+			uptime: (23 * 24 + 5) * 3600 + 1260,
+			filesystems
+		}
+	};
+}
+
+const metrics = {
+	interval: 30,
+	disk_alert_percent: 90,
+	hosts: [
+		hostMetrics(
+			nodes[0],
+			0,
+			[fs('/', 'ext4', 40, 52.3), fs('/srv', 'xfs', 500, 34.1), fs('/var/lib/docker', 'xfs', 200, 91.2, true)],
+			16,
+			61
+		),
+		hostMetrics(nodes[1], 1, [fs('/', 'ext4', 250, 63.8, true)], 34, 72),
+		hostMetrics(nodes[2], 2, [fs('/', 'ext4', 250, 48.5, true)], 27, 55)
+	]
+};
+
+const nodeDisk = {
+	filesystem: null,
+	images: { count: 41, size: 23.4 * GIB, reclaimable: null },
+	containers: { count: 18, size: 0.4 * GIB, reclaimable: null },
+	volumes: { count: 12, size: 131.7 * GIB, reclaimable: null },
+	build_cache: { count: 0, size: 0, reclaimable: null }
+};
+
 /** The response for a GET to `path` (without the /api prefix), or undefined. */
 export function respond(path) {
 	const stackMatch = path.match(/^stacks\/([^/]+)(?:\/(.+))?$/);
@@ -497,6 +570,8 @@ export function respond(path) {
 		return undefined;
 	}
 	if (path === `deployments/${ids.running}`) return { ...deploys.shop, events };
+	const nodeMatch = path.match(/^nodes\/[^/]+\/(disk|images|volumes)$/);
+	if (nodeMatch) return { disk: nodeDisk, images: [], volumes: [] }[nodeMatch[1]];
 	return {
 		'auth/me': me,
 		stacks,
@@ -505,6 +580,7 @@ export function respond(path) {
 		system,
 		services,
 		nodes,
+		metrics,
 		tasks: [],
 		deployments: recent,
 		updates

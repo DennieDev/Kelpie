@@ -27,7 +27,8 @@ const shots = [
 	{ name: 'stack', path: `/stacks/${ids.monitoring}` },
 	{ name: 'deploy', path: `/deployments/${ids.running}` },
 	{ name: 'editor', path: `/stacks/${ids.shop}/edit` },
-	{ name: 'conflict', path: `/stacks/${ids.shop}/edit`, prepare: makeConflict }
+	{ name: 'conflict', path: `/stacks/${ids.shop}/edit`, prepare: makeConflict },
+	{ name: 'node', path: '/nodes/node1abcdef0123456789', prepare: hoverGraph }
 ];
 
 async function makeConflict(page) {
@@ -36,6 +37,12 @@ async function makeConflict(page) {
 	await page.keyboard.type('\n');
 	await page.getByRole('button', { name: /^Save \d/ }).click();
 	await page.getByRole('heading', { name: 'Someone else changed this stack' }).waitFor();
+}
+
+async function hoverGraph(page) {
+	const graph = page.getByRole('img', { name: /^CPU usage/ });
+	const box = await graph.boundingBox();
+	await graph.hover({ position: { x: box.width * 0.82, y: box.height / 2 } });
 }
 
 function serve() {
