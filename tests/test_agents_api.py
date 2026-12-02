@@ -189,7 +189,7 @@ async def _add_viewer(url: str) -> None:
         await engine.dispose()
 
 
-async def _terminal_audit(url: str) -> list[tuple[str | None, str]]:
+async def _terminal_audit(url: str) -> list[tuple[str | None, str, str | None]]:
     engine = create_async_engine(url)
     try:
         async with async_sessionmaker(engine)() as db:
@@ -198,7 +198,7 @@ async def _terminal_audit(url: str) -> list[tuple[str | None, str]]:
                 .where(AuditEntry.action == "terminal.session")
                 .order_by(AuditEntry.id)
             )
-            return [(e.username, e.outcome) for e in entries]
+            return [(e.username, e.outcome, e.target) for e in entries]
     finally:
         await engine.dispose()
 
@@ -220,7 +220,7 @@ def test_exec_needs_operator(ws_client: tuple[TestClient, FakeAgents]) -> None:
         ws.receive_text()
     assert exc.value.code == 1008
     assert len(agents.socket_paths) == 1
-    assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [("vera", "denied")]
+    assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [("vera", "denied", "task1")]
 
 
 @pytest.mark.postgres
@@ -231,7 +231,9 @@ def test_exec_is_audited(ws_client: tuple[TestClient, FakeAgents]) -> None:
     _login(client)
     with client.websocket_connect("/api/tasks/task1/exec") as ws:
         assert ws.receive_text() == "bye"
-    assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [("admin", "success")]
+    assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [
+        ("admin", "success", "shop_web.task1")
+    ]
 
 
 @pytest.mark.postgres
@@ -253,4 +255,4 @@ def test_api_tokens_cannot_open_terminals(ws_client: tuple[TestClient, FakeAgent
         ws.receive_text()
     assert exc.value.code == 1008
     assert len(agents.socket_paths) == 1
-    assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [("admin", "denied")]
+    assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [("admin", "denied", "task1")]

@@ -34,6 +34,7 @@ from swarmer.server.deps import (
     CurrentAccess,
     current_user,
     refuse_token_terminal,
+    task_name,
     websocket_access,
 )
 from swarmer.stacks.adopt import COMPOSE_PROJECT, COMPOSE_SERVICE
@@ -667,6 +668,10 @@ async def _proxy(
             stack = await _stack(db, access, stack_id, role, audit_action or "stack.view")
         located = await _locate(websocket.app, stack, ref)
         agents = _agents(located)
+        if stack.type == StackType.SWARM and located.target.reader is not None:
+            name = await task_name(located.target.reader, located.raw)
+        else:
+            name = str(located.raw.get("Name", ref)).lstrip("/")
     except Forbidden:
         if audit_action:
             async with maker() as db:
@@ -696,9 +701,9 @@ async def _proxy(
                     db,
                     audit_action,
                     outcome=outcome,
-                    target=ref,
+                    target=name,
                     stack_id=stack_id,
-                    details={**params, "node": located.node_id, **extra},
+                    details={**params, "container": ref, "node": located.node_id, **extra},
                 )
                 await db.commit()
 

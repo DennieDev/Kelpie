@@ -56,11 +56,20 @@ def test_manual_changes_are_reported() -> None:
     assert drift == [
         "db: service was removed",
         "debug: service is not part of the deployed stack",
-        "web: Mode.Replicated.Replicas changed from 2 to 5",
-        'web: TaskTemplate.ContainerSpec.Env changed from ["A=1", "B=2"] to '
-        '["A=1", "B=2", "DEBUG=1"]',
-        "web: TaskTemplate.ContainerSpec.Image changed from nginx:1.27@sha256:aaa to "
-        "nginx:1.28@sha256:bbb",
+        "web: replicas changed from 2 to 5",
+        'web: environment changed from ["A=1", "B=2"] to ["A=1", "B=2", "DEBUG=1"]',
+        "web: image changed from nginx:1.27@sha256:aaa to nginx:1.28@sha256:bbb",
+    ]
+
+
+def test_labels_and_unknown_paths() -> None:
+    deployed = snapshot([service("web")], "shop")
+    changed = service("web")
+    changed["Spec"]["Labels"]["team"] = "ops"
+    changed["Spec"]["TaskTemplate"]["LogDriver"] = {"Name": "syslog"}
+    assert compare(deployed, [changed], "shop") == [
+        "web: label team added (ops)",
+        "web: TaskTemplate.LogDriver.Name added (syslog)",
     ]
 
 

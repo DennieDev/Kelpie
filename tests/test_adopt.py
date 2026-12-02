@@ -229,12 +229,19 @@ async def app(clean_db: str, tmp_path: Path) -> AsyncIterator[tuple[httpx.AsyncC
 
 @pytest.mark.postgres
 async def test_lists_only_unmanaged_stacks(app: tuple[httpx.AsyncClient, Repo]) -> None:
-    client, _ = app
+    client, origin = app
     found = (await client.get("/api/unmanaged")).json()
     assert [(u["name"], u["type"], u["services"]) for u in found] == [
         ("blog", "compose", 1),
         ("legacy", "swarm", 1),
     ]
+
+    origin.remove("stacks/shop")
+    origin.commit("Drop shop")
+    repos = (await client.get("/api/repositories")).json()
+    await client.post(f"/api/repositories/{repos[0]['id']}/sync")
+    names = [u["name"] for u in (await client.get("/api/unmanaged")).json()]
+    assert names == ["blog", "legacy"]
 
 
 @pytest.mark.postgres

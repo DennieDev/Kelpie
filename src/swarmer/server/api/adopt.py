@@ -113,9 +113,10 @@ async def _scan(target: Target) -> list[tuple[StackType, str, int]]:
 @router.get("/unmanaged")
 async def unmanaged(request: Request, db: DB, _: ViewerAccess) -> list[Unmanaged]:
     """Swarm stacks and Compose projects that no Swarmer stack deploys."""
-    stacks = list(await db.scalars(select(Stack).where(Stack.removed_at.is_(None))))
+    stacks = list(await db.scalars(select(Stack)))
+    # A stack removed from git still has its row, with a Remove action for what keeps running.
     managed = {(s.endpoint_id, s.name) for s in stacks}
-    taken = {s.name for s in stacks}
+    taken = {s.name for s in stacks if s.removed_at is None}
     result = []
     for endpoint, target in await _targets(db, request):
         endpoint_id = endpoint.id if endpoint else None

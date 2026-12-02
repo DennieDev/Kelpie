@@ -14,7 +14,7 @@ from swarmer.auth.access import Access, Forbidden, load_access
 from swarmer.auth.sessions import resolve_session
 from swarmer.auth.tokens import resolve_token
 from swarmer.config import Settings
-from swarmer.docker.client import ClusterReader
+from swarmer.docker.client import ClusterReader, DockerUnavailable, NotFound
 from swarmer.docker.views import STACK_LABEL
 from swarmer.models import ApiToken, Role, Stack, User
 
@@ -152,6 +152,16 @@ AdminAccess = Annotated[Access, Depends(require_role(Role.ADMIN))]
 
 
 TERMINAL_ACTION = "terminal.session"
+
+
+async def task_name(reader: ClusterReader, task: Mapping[str, Any]) -> str:
+    """The name Docker shows for a task, such as web_nginx.1; the task ID if that fails."""
+    try:
+        service = await reader.service(task.get("ServiceID", ""))
+    except (NotFound, DockerUnavailable):
+        return str(task.get("ID", ""))
+    name = service.get("Spec", {}).get("Name", "")
+    return f"{name}.{task.get('Slot') or str(task.get('ID', ''))[:12]}"
 
 
 def refuse_token_terminal(access: Access, action: str | None) -> None:

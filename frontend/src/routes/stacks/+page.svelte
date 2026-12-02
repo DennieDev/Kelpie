@@ -15,7 +15,12 @@
 		: undefined;
 
 	function behind(s: Stack): boolean {
-		return !s.removed_at && !!s.latest_revision && s.latest_revision.id !== s.last_good_revision?.id;
+		return (
+			!s.removed_at &&
+			!!s.last_good_revision &&
+			!!s.latest_revision &&
+			s.latest_revision.id !== s.last_good_revision.id
+		);
 	}
 </script>
 
@@ -53,7 +58,9 @@
 						</span>
 					</td>
 					<td>
-						{#if health.data?.[s.id]}
+						{#if health.data?.[s.id]?.state === 'stopped' && !s.last_good_revision}
+							<span class="muted">not deployed</span>
+						{:else if health.data?.[s.id]}
 							{@const h = health.data[s.id]}
 							<span title={h.problems.join('\n')}><Badge value={h.state} /></span>
 						{:else}<span class="muted">–</span>{/if}

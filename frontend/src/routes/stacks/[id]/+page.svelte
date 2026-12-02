@@ -180,7 +180,9 @@
 		<div>
 			<h1>
 				{s.name}
-				{#if health}<Badge value={health.state} />{/if}
+				{#if health?.state === 'stopped' && !s.last_good_revision}
+					<Badge value="not deployed" tone="muted" />
+				{:else if health}<Badge value={health.state} />{/if}
 				<Badge value={s.type === 'swarm' ? 'swarm' : 'compose'} tone="muted" />
 				{#if s.removed_at}<Badge value="removed from git" tone="bad" />{/if}
 				{#if drifted}<Badge value="drifted" tone="warn" />{/if}

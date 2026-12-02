@@ -52,6 +52,7 @@
 
 	function details(entry: AuditEntry): string {
 		return Object.entries(entry.details)
+			.filter(([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length))
 			.map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
 			.join(' · ');
 	}

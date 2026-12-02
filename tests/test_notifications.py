@@ -214,7 +214,7 @@ async def test_drift_is_detected_once(env: Env) -> None:
 
     stack_out = (await env.api.get(f"/api/stacks/{env.stack_id}")).json()
     [line] = stack_out["drift"]
-    assert line.startswith("web: Mode.Replicated.Replicas changed from ")
+    assert line.startswith("web: replicas changed from ")
     assert line.endswith(" to 9")
     bodies = env.endpoints.bodies(HOOK)
     assert [b["event"] for b in bodies] == ["drift.detected"]

@@ -29,6 +29,7 @@ from swarmer.server.deps import (
     get_reader,
     refuse_token_terminal,
     require_service_role,
+    task_name,
     websocket_access,
 )
 
@@ -209,6 +210,7 @@ async def _proxy_task_socket(
         async with maker() as db:
             await _require_task_role(db, reader, access, role, task)
         node_id, container_id = _container_of(task)
+        name = await task_name(reader, task)
     except Forbidden:
         if audit_action:
             async with maker() as db:
@@ -234,8 +236,8 @@ async def _proxy_task_socket(
                     db,
                     audit_action,
                     outcome=outcome,
-                    target=task_id,
-                    details={**params, "node": node_id, **extra},
+                    target=name,
+                    details={**params, "task": task_id, "node": node_id, **extra},
                 )
                 await db.commit()
 

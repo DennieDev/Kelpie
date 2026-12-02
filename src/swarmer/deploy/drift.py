@@ -9,6 +9,32 @@ from typing import Any
 MAX_LINES_PER_SERVICE = 20
 MAX_VALUE = 80
 
+# What the parts of a service spec are called in a compose file, longest prefix first.
+LABELS = (
+    ("TaskTemplate.ContainerSpec.Labels.", "container label "),
+    ("TaskTemplate.ContainerSpec.Image", "image"),
+    ("TaskTemplate.ContainerSpec.Env", "environment"),
+    ("TaskTemplate.ContainerSpec.Command", "entrypoint"),
+    ("TaskTemplate.ContainerSpec.Args", "command"),
+    ("TaskTemplate.ContainerSpec.Mounts", "volumes"),
+    ("TaskTemplate.ContainerSpec.Secrets", "secrets"),
+    ("TaskTemplate.ContainerSpec.Configs", "configs"),
+    ("TaskTemplate.Placement.Constraints", "placement constraints"),
+    ("TaskTemplate.Resources.Limits.", "limit "),
+    ("TaskTemplate.Resources.Reservations.", "reservation "),
+    ("TaskTemplate.Networks", "networks"),
+    ("Mode.Replicated.Replicas", "replicas"),
+    ("EndpointSpec.Ports", "ports"),
+    ("Labels.", "label "),
+)
+
+
+def _label(path: str) -> str:
+    for prefix, label in LABELS:
+        if path.startswith(prefix):
+            return label + path.removeprefix(prefix)
+    return path
+
 
 def _clean(spec: Mapping[str, Any]) -> dict[str, Any]:
     cleaned = copy.deepcopy(dict(spec))
@@ -60,12 +86,12 @@ def _differences(name: str, before: dict[str, Any], after: dict[str, Any]) -> li
         if path in old and path in new:
             if old[path] != new[path]:
                 lines.append(
-                    f"{name}: {path} changed from {_show(old[path])} to {_show(new[path])}"
+                    f"{name}: {_label(path)} changed from {_show(old[path])} to {_show(new[path])}"
                 )
         elif path in new:
-            lines.append(f"{name}: {path} added ({_show(new[path])})")
+            lines.append(f"{name}: {_label(path)} added ({_show(new[path])})")
         else:
-            lines.append(f"{name}: {path} removed (was {_show(old[path])})")
+            lines.append(f"{name}: {_label(path)} removed (was {_show(old[path])})")
     if len(lines) > MAX_LINES_PER_SERVICE:
         hidden = len(lines) - MAX_LINES_PER_SERVICE
         lines = [*lines[:MAX_LINES_PER_SERVICE], f"{name}: … and {hidden} more"]

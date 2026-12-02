@@ -177,7 +177,7 @@
 						</td>
 						<td>{bytes(i.size)}</td>
 						<td>{i.containers || ''}</td>
-						<td class="muted">{new Date(i.created * 1000).toLocaleDateString()}</td>
+						<td class="muted">{i.created > 0 ? new Date(i.created * 1000).toLocaleDateString() : 'unknown'}</td>
 					</tr>
 				{/each}
 			</tbody>
