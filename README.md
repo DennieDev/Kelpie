@@ -8,6 +8,36 @@ git: it is marked failed, and rolling back is a deploy of an older revision you 
 
 > Early development. Nothing here is ready for use yet.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/stack-dark.png">
+  <img src="site/src/assets/screenshots/stack-light.png" alt="A stack in Swarmer: the running revision, a newer one in git, and its services">
+</picture>
+
+<details>
+<summary>More screenshots</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/deploy-dark.png">
+  <img src="site/src/assets/screenshots/deploy-light.png" alt="A deploy in progress">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/conflict-dark.png">
+  <img src="site/src/assets/screenshots/conflict-light.png" alt="A 3-way diff after git moved during an edit">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/overview-dark.png">
+  <img src="site/src/assets/screenshots/overview-light.png" alt="The overview page">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/editor-dark.png">
+  <img src="site/src/assets/screenshots/editor-light.png" alt="Editing a stack">
+</picture>
+
+</details>
+
 Documentation, including the API reference, is at [swarmer.dennie.io](https://swarmer.dennie.io).
 The design notes are in [docs/design.md](docs/design.md).
 
@@ -156,6 +186,9 @@ cd frontend
 npm install
 npm run dev
 ```
+
+Screenshots for the README and the docs come from made-up data in `frontend/screenshots/`.
+After a frontend build, `npm run screenshots` renders them again with Playwright.
 
 Checks:
 

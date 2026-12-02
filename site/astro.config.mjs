@@ -8,7 +8,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'Swarmer',
-			description: 'Git-driven management UI for Docker and Docker Swarm stacks.',
+			description: 'Git-driven management UI for Docker Swarm stacks and Docker Compose projects.',
 			logo: {
 				light: './src/assets/logo-light.svg',
 				dark: './src/assets/logo-dark.svg',

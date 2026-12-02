@@ -1,6 +1,6 @@
 ---
 title: Docker Swarm and Compose stacks from git
-description: Git-driven management UI for Docker and Docker Swarm stacks.
+description: Git-driven management UI for Docker Swarm stacks and Docker Compose projects.
 template: splash
 editUrl: false
 hero:
@@ -23,6 +23,7 @@ hero:
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
+import Screenshot from '../../components/Screenshot.astro';
 
 :::caution[Early development]
 Swarmer is pre-1.0 and every release so far is a release candidate. Expect breaking changes
@@ -58,6 +59,14 @@ between releases, and read the release notes before upgrading.
 		usage, for the whole cluster, from one place.
 	</Card>
 </CardGrid>
+
+## What it looks like
+
+<Screenshot name="stack" alt="A stack: what runs, what is newer in git, and every service with its tasks." />
+<Screenshot name="deploy" alt="A deploy in progress, stage by stage, while the rollout converges." />
+<Screenshot name="conflict" alt="Git moved while you were editing: review the change, then fix up your version." />
+<Screenshot name="overview" alt="The overview: drift, pending image updates, and services below their desired state." />
+<Screenshot name="editor" alt="Editing a stack's files. Saving makes a commit or opens a pull request." />
 
 ## Also included
 
