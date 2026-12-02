@@ -157,8 +157,10 @@
 						<td>{replicas(svc)}</td>
 						<td>
 							{#if svc.update_status?.state}
-								<Badge value={svc.update_status.state} />
-								{svc.update_status.message ?? ''}
+								<span class="badges">
+									<Badge value={svc.update_status.state} />
+									{svc.update_status.message ?? ''}
+								</span>
 							{/if}
 						</td>
 					</tr>

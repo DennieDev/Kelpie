@@ -100,9 +100,4 @@
 	tr.removed td {
 		opacity: 0.6;
 	}
-	.badges {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
 </style>

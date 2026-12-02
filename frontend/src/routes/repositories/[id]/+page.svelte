@@ -188,10 +188,12 @@
 						{#if r.forge_token_error}
 							<Badge value="not working" tone="bad" />
 						{:else if r.forge_token_expires_at}
-							{new Date(r.forge_token_expires_at).toLocaleDateString()}
-							{#if days !== null && days < 0}<Badge value="expired" tone="bad" />
-							{:else if days !== null && days <= WARN_DAYS}<Badge value="in {days} days" tone="warn" />
-							{:else}<span class="muted">({ago(r.forge_token_expires_at)})</span>{/if}
+							<span class="badges">
+								{new Date(r.forge_token_expires_at).toLocaleDateString()}
+								{#if days !== null && days < 0}<Badge value="expired" tone="bad" />
+								{:else if days !== null && days <= WARN_DAYS}<Badge value="in {days} days" tone="warn" />
+								{:else}<span class="muted">({ago(r.forge_token_expires_at)})</span>{/if}
+							</span>
 						{:else if r.forge_token_checked_at}
 							<span class="muted">no expiry date</span>
 						{:else}

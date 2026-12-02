@@ -43,14 +43,16 @@
 					<td><code>{s.image}</code></td>
 					<td>{s.mode}</td>
 					<td>
-						{#if degraded(s)}
-							<Badge value={replicas(s)} tone="bad" />
-						{:else}
-							{replicas(s)}
-						{/if}
-						{#if s.update_status?.state && s.update_status.state !== 'completed'}
-							<Badge value={s.update_status.state} />
-						{/if}
+						<span class="badges">
+							{#if degraded(s)}
+								<Badge value={replicas(s)} tone="bad" />
+							{:else}
+								{replicas(s)}
+							{/if}
+							{#if s.update_status?.state && s.update_status.state !== 'completed'}
+								<Badge value={s.update_status.state} />
+							{/if}
+						</span>
 					</td>
 					<td>
 						{#each s.ports as p, i (i)}

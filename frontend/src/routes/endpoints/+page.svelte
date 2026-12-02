@@ -86,11 +86,15 @@
 						<td><strong>{e.name}</strong></td>
 						<td>
 							{#if e.connected}
-								<Badge value="connected" tone="ok" />
-								<span class="muted">since {ago(e.connected_at)}</span>
+								<span class="badges">
+									<Badge value="connected" tone="ok" />
+									<span class="muted">since {ago(e.connected_at)}</span>
+								</span>
 							{:else if e.connected_at}
-								<Badge value="disconnected" tone="bad" />
-								<span class="muted">{ago(e.disconnected_at)}</span>
+								<span class="badges">
+									<Badge value="disconnected" tone="bad" />
+									<span class="muted">{ago(e.disconnected_at)}</span>
+								</span>
 							{:else}
 								<span class="muted">waiting for the agent</span>
 							{/if}

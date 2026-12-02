@@ -177,20 +177,22 @@
 						</button>
 					</td>
 					<td>
-						<button class="name" onclick={() => (toggled[s.full_name] = !open)}>{s.name}</button>
-						{#if failures}
-							<Badge value="restarting" tone="bad" />
-						{/if}
-						{#if starting(s)}
-							<Badge value="{starting(s)} starting" tone="warn" />
-						{/if}
-						{#if s.update_status?.state && s.update_status.state !== 'completed'}
-							{@const update = s.update_status.state}
-							<Badge
-								value={UPDATE_LABELS[update] ?? `update ${update}`}
-								tone={update === 'updating' ? 'warn' : 'bad'}
-							/>
-						{/if}
+						<span class="badges">
+							<button class="name" onclick={() => (toggled[s.full_name] = !open)}>{s.name}</button>
+							{#if failures}
+								<Badge value="restarting" tone="bad" />
+							{/if}
+							{#if starting(s)}
+								<Badge value="{starting(s)} starting" tone="warn" />
+							{/if}
+							{#if s.update_status?.state && s.update_status.state !== 'completed'}
+								{@const update = s.update_status.state}
+								<Badge
+									value={UPDATE_LABELS[update] ?? `update ${update}`}
+									tone={update === 'updating' ? 'warn' : 'bad'}
+								/>
+							{/if}
+						</span>
 					</td>
 					<td><code>{s.image}</code></td>
 					<td>
@@ -244,8 +246,10 @@
 									{#each shown(s) as c (c.ref)}
 										<tr class:history={!c.current}>
 											<td>
-												<Badge value={c.state} />
-												{#if c.health}<Badge value={c.health} />{/if}
+												<span class="badges">
+													<Badge value={c.state} />
+													{#if c.health}<Badge value={c.health} />{/if}
+												</span>
 											</td>
 											<td><a href={link(c.ref)}>{c.name}</a></td>
 											<td>
@@ -331,7 +335,6 @@
 	.name {
 		color: var(--fg);
 		font-weight: 600;
-		margin-right: 0.4rem;
 	}
 	.port {
 		font-family: var(--mono);

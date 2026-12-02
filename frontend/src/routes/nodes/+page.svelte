@@ -31,11 +31,13 @@
 				<tr>
 					<td><a href="/nodes/{n.id}">{n.hostname}</a></td>
 					<td>
-						{n.role}
-						{#if n.leader}<Badge value="leader" tone="ok" />{/if}
-						{#if n.manager_reachability && n.manager_reachability !== 'reachable'}
-							<Badge value={n.manager_reachability} />
-						{/if}
+						<span class="badges">
+							{n.role}
+							{#if n.leader}<Badge value="leader" tone="ok" />{/if}
+							{#if n.manager_reachability && n.manager_reachability !== 'reachable'}
+								<Badge value={n.manager_reachability} />
+							{/if}
+						</span>
 					</td>
 					<td>
 						<Badge value={n.state} />

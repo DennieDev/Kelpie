@@ -318,8 +318,10 @@
 					<tr>
 						<td><code>{r.commit.slice(0, 10)}</code></td>
 						<td>
-							{r.message}
-							{#if r.id === s.last_good_revision?.id}<Badge value="running" />{/if}
+							<span class="badges">
+								{r.message}
+								{#if r.id === s.last_good_revision?.id}<Badge value="running" />{/if}
+							</span>
 						</td>
 						<td class="muted">{r.author}</td>
 						<td class="muted">{ago(r.committed_at)}</td>
