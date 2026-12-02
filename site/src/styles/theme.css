@@ -54,22 +54,6 @@
 	letter-spacing: -0.02em;
 	text-transform: lowercase;
 }
-/* On the text itself: on the link it would be a flex item, a whole gap away from the name. */
-.site-title span::after {
-	content: '_';
-	color: var(--sl-color-accent-high);
-}
-@keyframes blink {
-	50% {
-		opacity: 0;
-	}
-}
-@media (prefers-reduced-motion: no-preference) {
-	.site-title span::after {
-		animation: blink 1.2s steps(1) infinite;
-	}
-}
-
 .hero .tagline {
 	max-width: 36rem;
 }
