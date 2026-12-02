@@ -16,7 +16,7 @@ edits: pr        # commit or pr
 | Key | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | `type` | `swarm`, `compose` | `swarm` | Deploy with `docker stack deploy` or `docker compose up`. |
-| `endpoint` | an endpoint name | the Swarm Swarmer runs on | Where to deploy. See [Endpoints](/operations/endpoints/). |
+| `endpoint` | an endpoint name | `local` | Where to deploy. See [Endpoints](/operations/endpoints/). |
 | `deploy` | `auto`, `approve`, `manual` | the repository's default | What happens when a new revision arrives: deploy it, wait for approval, or nothing. |
 | `edits` | `commit`, `pr` | the repository's default | How edits made in Swarmer reach git: straight to the branch, or as a pull request. |
 
