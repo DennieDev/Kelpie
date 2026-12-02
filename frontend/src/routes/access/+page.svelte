@@ -50,6 +50,23 @@
 		}
 	}
 
+	let adding = $state(false);
+	let newUser = $state({ username: '', password: '' });
+
+	async function addUser(event: SubmitEvent) {
+		event.preventDefault();
+		error = undefined;
+		try {
+			const user = await api.post<User>('/users', newUser);
+			notice = `Added ${user.username}. They see nothing until you give them a role under Roles.`;
+			adding = false;
+			newUser = { username: '', password: '' };
+			await users.refresh();
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+
 	async function remove(user: User) {
 		if (!confirm(`Delete ${user.username}? Their roles and group memberships go too.`)) return;
 		error = undefined;
@@ -63,10 +80,27 @@
 </script>
 
 {#if notice}<p class="muted">{notice}</p>{/if}
-<p class="muted">
-	Users from a login provider appear after their first login. Give them roles directly or through
-	a group under <a href="/access/bindings">Roles</a>.
-</p>
+<div class="intro">
+	<p class="muted">
+		Add people who log in with a password here; users from a login provider appear after their
+		first login. Give them roles directly or through a group under <a href="/access/bindings">Roles</a>.
+	</p>
+	<button onclick={() => (adding = !adding)}>{adding ? 'Close' : 'Add user'}</button>
+</div>
+
+{#if adding}
+	<form class="reset panel add" onsubmit={addUser}>
+		<label>
+			Username
+			<input bind:value={newUser.username} required maxlength="150" pattern={'[\\w.@+\\-]+'} autocomplete="off" />
+		</label>
+		<label>
+			Password
+			<input type="password" bind:value={newUser.password} minlength="12" required autocomplete="new-password" />
+		</label>
+		<button class="primary" type="submit">Add</button>
+	</form>
+{/if}
 
 <Status loading={users.loading && !users.data} error={users.error} />
 {#if error}<p class="error">{error}</p>{/if}
@@ -137,6 +171,16 @@
 {/if}
 
 <style>
+	.intro {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.add {
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
 	.reset {
 		display: flex;
 		align-items: flex-end;

@@ -259,6 +259,30 @@ async def test_last_admin_is_protected(app: httpx.AsyncClient, world: World) -> 
     assert second.id
 
 
+async def test_admin_adds_a_local_user(app: httpx.AsyncClient, world: World) -> None:
+    await world.user("otto", (Role.OPERATOR, world.shop))
+    await login(app, "otto")
+    body = {"username": "lena", "password": PASSWORD}
+    assert (await app.post("/api/users", json=body)).status_code == 403
+
+    await login(app, "admin")
+    created = await app.post("/api/users", json=body)
+    assert created.status_code == 201, created.text
+    assert created.json()["username"] == "lena"
+    assert created.json()["local"] is True
+    assert (await app.post("/api/users", json={**body, "username": "Lena"})).status_code == 409
+    weak = await app.post("/api/users", json={"username": "kai", "password": "short"})
+    assert weak.status_code == 422
+    assert "12 characters" in weak.json()["detail"]
+    odd = await app.post("/api/users", json={"username": "kai smith", "password": PASSWORD})
+    assert odd.status_code == 422
+    [entry] = await world.audit("user.create")
+    assert entry.target == "lena"
+
+    await login(app, "lena")
+    assert (await app.get("/api/stacks")).json() == []
+
+
 async def test_disabling_a_user_ends_their_session(app: httpx.AsyncClient, world: World) -> None:
     user = await world.user("vera", (Role.VIEWER, None))
     settings = make_settings(database_url=SecretStr(world.url))

@@ -6,8 +6,9 @@ description: Local login, OpenID Connect, group-based roles, and the audit log.
 ## Logging in
 
 The first admin logs in with a password, created with `SWARMER_INITIAL_ADMIN_PASSWORD` or
-`swarmer create-admin`. Forgotten passwords of local users can be reset with
-`swarmer set-password <username>`.
+`swarmer create-admin`. Admins add more people who log in with a password under Access → Users;
+a new user has no role, so they see nothing until one is given under Roles. Admins reset local
+users' passwords on the same page, or with `swarmer set-password <username>`.
 
 Sessions end after `SWARMER_SESSION_IDLE_TIMEOUT` (8 hours) without requests, and after
 `SWARMER_SESSION_MAX_AGE` (7 days) regardless.

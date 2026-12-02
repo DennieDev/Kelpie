@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 from swarmer.auth.access import admin_count
 from swarmer.auth.oidc import OidcClient, OidcError
 from swarmer.auth.passwords import WeakPassword
-from swarmer.auth.users import NotLocal, set_password
+from swarmer.auth.users import NotLocal, UserExists, create_local_user, set_password
 from swarmer.crypto import Cipher, MissingSecretKey
 from swarmer.models import (
     AuditEntry,
@@ -76,6 +76,11 @@ class UserOut(BaseModel):
     groups: list[GroupRef]
 
 
+class UserIn(BaseModel):
+    username: str = Field(min_length=1, max_length=150, pattern=r"^[\w.@+-]+$")
+    password: str = Field(min_length=1, max_length=1024)
+
+
 class UserPatch(BaseModel):
     disabled: bool | None = None
 
@@ -120,6 +125,20 @@ async def _user(db: DB, user_id: uuid.UUID) -> User:
 async def list_users(db: DB) -> list[UserOut]:
     users = list(await db.scalars(select(User).order_by(User.username)))
     return await _users_out(db, users)
+
+
+@router.post("/users", status_code=status.HTTP_201_CREATED)
+async def create_user(body: UserIn, db: DB, access: AdminAccess) -> UserOut:
+    """Add a user who logs in with a password. They get no role until one is bound to them."""
+    try:
+        user = await create_local_user(db, body.username, body.password)
+    except UserExists as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except WeakPassword as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    access.audit(db, "user.create", target=user.username)
+    await db.commit()
+    return (await _users_out(db, [user]))[0]
 
 
 @router.patch("/users/{user_id}")

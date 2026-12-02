@@ -18,13 +18,19 @@ class UserExists(ValueError):
     pass
 
 
-async def create_admin(db: AsyncSession, username: str, password: str) -> User:
+async def create_local_user(db: AsyncSession, username: str, password: str) -> User:
+    """Add a user who logs in with a password, without any role. Doesn't commit."""
     check_strength(password)
-    if await db.scalar(select(User).where(User.username == username)):
+    if await db.scalar(select(User).where(func.lower(User.username) == username.lower())):
         raise UserExists(f"User {username!r} already exists.")
     user = User(username=username, password_hash=hash_password(password))
     db.add(user)
     await db.flush()
+    return user
+
+
+async def create_admin(db: AsyncSession, username: str, password: str) -> User:
+    user = await create_local_user(db, username, password)
     db.add(RoleBinding(user_id=user.id, role=Role.ADMIN))
     await db.commit()
     return user
