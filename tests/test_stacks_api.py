@@ -198,7 +198,14 @@ async def test_edit_files_through_the_api(api: httpx.AsyncClient, origin: Repo) 
     conflict = stale.json()
     assert conflict["tip"] == origin.head()
     assert conflict["conflicts"] == [
-        {"path": ".env", "base": None, "theirs": "A=1\n", "yours": "A=2\n"}
+        {
+            "path": ".env",
+            "base": None,
+            "theirs": "A=1\n",
+            "yours": "A=2\n",
+            "merged": "A=2\n",
+            "clean": False,
+        }
     ]
 
     bad = await api.post(
