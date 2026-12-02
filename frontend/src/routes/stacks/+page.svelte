@@ -15,7 +15,7 @@
 		: undefined;
 
 	function behind(s: Stack): boolean {
-		return !!s.latest_revision && s.latest_revision.id !== s.last_good_revision?.id;
+		return !s.removed_at && !!s.latest_revision && s.latest_revision.id !== s.last_good_revision?.id;
 	}
 </script>
 
@@ -46,9 +46,11 @@
 			{#each stacks.data as s (s.id)}
 				<tr class:removed={s.removed_at}>
 					<td>
-						<a class="name" href="/stacks/{s.id}">{s.name}</a>
-						{#if s.removed_at}<Badge value="removed from git" tone="muted" />{/if}
-						{#if s.config_error}<Badge value="settings error" tone="bad" />{/if}
+						<span class="badges">
+							<a class="name" href="/stacks/{s.id}">{s.name}</a>
+							{#if s.removed_at}<Badge value="removed from git" tone="muted" />{/if}
+							{#if s.config_error}<Badge value="settings error" tone="bad" />{/if}
+						</span>
 					</td>
 					<td>
 						{#if health.data?.[s.id]}
@@ -60,7 +62,7 @@
 					<td>{s.type}</td>
 					<td>{s.deploy_mode}</td>
 					<td>
-						<span class="revision">
+						<span class="badges">
 							{#if s.last_good_revision}
 								<code>{s.last_good_revision.commit.slice(0, 10)}</code>
 							{:else}
@@ -71,10 +73,12 @@
 					</td>
 					<td>
 						{#if s.last_deployment}
-							<a href="/deployments/{s.last_deployment.id}">
-								<Badge value={s.last_deployment.status.replace('_', ' ')} />
-							</a>
-							<span class="muted">{ago(s.last_deployment.created_at)}</span>
+							<span class="badges">
+								<a href="/deployments/{s.last_deployment.id}">
+									<Badge value={s.last_deployment.status.replace('_', ' ')} />
+								</a>
+								<span class="muted">{ago(s.last_deployment.created_at)}</span>
+							</span>
 						{/if}
 					</td>
 				</tr>
@@ -96,7 +100,7 @@
 	tr.removed td {
 		opacity: 0.6;
 	}
-	.revision {
+	.badges {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;

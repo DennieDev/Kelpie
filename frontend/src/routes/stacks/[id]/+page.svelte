@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
 	import Crumbs from '#lib/components/Crumbs.svelte';
@@ -41,6 +42,8 @@
 	});
 	const containers = poll<StackContainers>(() => `/stacks/${id}/containers`, 5000);
 	const health = $derived(containers.data?.health);
+	// Drift isn't checked once a stack is removed from git, so what is stored is stale.
+	const drifted = $derived(!!stack.data?.drift?.length && !stack.data.removed_at);
 	const updates = poll<ImageCheck[]>(() => `/stacks/${id}/updates`, 60_000, {
 		topics: ['image_checks'],
 		match: onStack(() => id)
@@ -130,6 +133,24 @@
 			busy = false;
 		}
 	}
+
+	async function remove() {
+		const s = stack.data;
+		if (!s) return;
+		const question =
+			`Remove ${s.name}? Whatever still runs is taken down, ` +
+			'and its revisions and deployments are deleted.';
+		if (!confirm(question)) return;
+		busy = true;
+		error = undefined;
+		try {
+			await api.delete(`/stacks/${id}`);
+			await goto('/stacks');
+		} catch (e) {
+			error = errorMessage(e);
+			busy = false;
+		}
+	}
 </script>
 
 <Crumbs items={[{ href: '/stacks', label: 'Stacks' }]} />
@@ -162,7 +183,7 @@
 				{#if health}<Badge value={health.state} />{/if}
 				<Badge value={s.type === 'swarm' ? 'swarm' : 'compose'} tone="muted" />
 				{#if s.removed_at}<Badge value="removed from git" tone="bad" />{/if}
-				{#if s.drift?.length}<Badge value="drifted" tone="warn" />{/if}
+				{#if drifted}<Badge value="drifted" tone="warn" />{/if}
 			</h1>
 			<p class="subtitle">
 				<a href="/repositories/{s.repository.id}">{s.repository.name}</a> · <code>{s.path}</code>
@@ -171,15 +192,15 @@
 			</p>
 		</div>
 		<div class="toolbar">
-			{#if can('operator', s.id)}
+			{#if can('operator', s.id) && !s.removed_at}
 				<button
 					class="primary"
 					onclick={() => deploy()}
-					disabled={busy || !!active || !s.latest_revision || !!s.removed_at}
+					disabled={busy || !!active || !s.latest_revision}
 				>
 					<Icon name="deploy" size={14} />Deploy latest
 				</button>
-				<button onclick={restart} disabled={busy || !!s.removed_at}>
+				<button onclick={restart} disabled={busy}>
 					<Icon name="restart" size={14} />Restart
 				</button>
 			{/if}
@@ -188,6 +209,11 @@
 					<Icon name="edit" size={14} />{can('editor', s.id) ? 'Edit files' : 'Files'}
 				</a>
 				<a class="button" href="/stacks/{s.id}/secrets"><Icon name="secrets" size={14} />Secrets</a>
+			{/if}
+			{#if s.removed_at && can('admin', s.id)}
+				<button onclick={remove} disabled={busy || !!active}>
+					<Icon name="trash" size={14} />Remove
+				</button>
 			{/if}
 			{#if can('admin')}
 				<a class="button" href="/access/bindings?stack={s.id}"><Icon name="access" size={14} />Access</a>
@@ -206,7 +232,7 @@
 	{#if s.removed_at}
 		<p class="error">
 			This folder was removed from git {ago(s.removed_at)}. Its services keep running until you
-			remove them.
+			remove the stack.
 		</p>
 	{/if}
 	{#if s.config_error}
@@ -221,7 +247,7 @@
 				<code>{s.last_good_revision.commit.slice(0, 10)}</code> {s.last_good_revision.message}
 			{:else}<span class="muted">never deployed by Swarmer</span>{/if}
 		</div>
-		{#if s.latest_revision && s.latest_revision.id !== s.last_good_revision?.id}
+		{#if !s.removed_at && s.latest_revision && s.latest_revision.id !== s.last_good_revision?.id}
 			<div>
 				<span class="label">Newer in git</span>
 				<code>{s.latest_revision.commit.slice(0, 10)}</code> {s.latest_revision.message}
@@ -249,7 +275,7 @@
 		{/key}
 	{/if}
 
-	{#if s.drift?.length}
+	{#if drifted}
 		<div class="panel drift">
 			<strong>Drifted from the last deploy</strong>
 			<span class="muted">

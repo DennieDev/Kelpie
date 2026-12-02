@@ -180,6 +180,81 @@ async def test_failed_restart_is_reported(env: Env, world: World) -> None:
     assert entry.outcome == Outcome.FAILED
 
 
+async def mark_removed(world: World, stack_id: uuid.UUID) -> None:
+    async with world.maker() as db:
+        await db.execute(
+            update(Stack).where(Stack.id == stack_id).values(removed_at=datetime.now(UTC))
+        )
+        await db.commit()
+
+
+async def test_remove_a_stack_removed_from_git(env: Env, world: World) -> None:
+    await world.user("otto", (Role.OPERATOR, world.shop))
+    await world.user("ada", (Role.ADMIN, world.shop))
+
+    await login(env.api, "ada")
+    still_in_git = await env.api.delete(f"/api/stacks/{world.shop}")
+    assert still_in_git.status_code == 409
+    await mark_removed(world, world.shop)
+
+    await login(env.api, "otto")
+    assert (await env.api.delete(f"/api/stacks/{world.shop}")).status_code == 403
+
+    await login(env.api, "ada")
+    assert (await env.api.delete(f"/api/stacks/{world.shop}")).status_code == 204
+    assert env.cli.calls == ["remove swarm shop"]
+    async with world.maker() as db:
+        assert await db.get(Stack, world.shop) is None
+        revisions = await db.scalar(
+            select(func.count()).select_from(Revision).where(Revision.stack_id == world.shop)
+        )
+        assert revisions == 0
+    entries = await world.audit("stack.remove")
+    assert [(e.outcome, e.target, e.stack_id) for e in entries] == [
+        ("denied", None, world.shop),
+        ("success", "shop", world.shop),
+    ]
+    assert entries[-1].details == {"path": "stacks/shop", "took_down": True}
+
+
+async def test_remove_a_stack_with_nothing_running(env: Env, world: World) -> None:
+    await world.user("ada", (Role.ADMIN, None))
+    await mark_removed(world, world.blog)
+    await login(env.api, "ada")
+    assert (await env.api.delete(f"/api/stacks/{world.blog}")).status_code == 204
+    assert env.cli.calls == []
+
+
+async def test_remove_a_compose_project(env: Env, world: World) -> None:
+    async with world.maker() as db:
+        await db.execute(update(Stack).where(Stack.id == world.blog).values(type=StackType.COMPOSE))
+        await db.commit()
+    await mark_removed(world, world.blog)
+    env.reader.container_list = [{"Id": "c1", "Labels": {"com.docker.compose.project": "blog"}}]
+    await world.user("ada", (Role.ADMIN, None))
+    await login(env.api, "ada")
+    assert (await env.api.delete(f"/api/stacks/{world.blog}")).status_code == 204
+    assert env.cli.calls == ["remove compose blog"]
+
+
+async def test_failed_removal_keeps_the_stack(env: Env, world: World) -> None:
+    await world.user("ada", (Role.ADMIN, None))
+    await mark_removed(world, world.shop)
+    await login(env.api, "ada")
+
+    async def fail(stack_type: StackType, name: str) -> Result:
+        return Result(("docker",), 1, "", "network is in use")
+
+    env.cli.remove = fail  # type: ignore[method-assign]
+    response = await env.api.delete(f"/api/stacks/{world.shop}")
+    assert response.status_code == 502
+    assert response.json()["detail"] == "network is in use"
+    async with world.maker() as db:
+        assert await db.get(Stack, world.shop) is not None
+    [entry] = await world.audit("stack.remove")
+    assert entry.outcome == Outcome.FAILED
+
+
 async def test_security_headers(env: Env) -> None:
     response = await env.api.get("/api/health")
     policy = response.headers["content-security-policy"]

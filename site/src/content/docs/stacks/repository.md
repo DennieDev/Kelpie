@@ -40,7 +40,9 @@ branch is left alone and shows an error.
 ## Removing a stack
 
 Removing a folder marks the stack as removed in Swarmer. Its services keep running until you
-remove them.
+remove the stack: an admin can do that from the stack page with **Remove**. It runs
+`docker stack rm` (or `docker compose down`) if anything is still running, then deletes the stack
+with its revisions and deployments. The audit log keeps a record.
 
 ## Syncing
 

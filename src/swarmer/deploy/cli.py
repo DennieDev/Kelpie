@@ -32,6 +32,10 @@ class DockerCli(Protocol):
         pull_images: bool = True,
     ) -> Result: ...
 
+    async def remove(self, stack_type: StackType, name: str) -> Result:
+        """Take a stack or Compose project down, with the networks, secrets and configs it made."""
+        ...
+
     async def remove_secrets(self, names: list[str]) -> Result: ...
 
     async def restart_service(self, name: str) -> Result:
@@ -107,6 +111,13 @@ class SubprocessDockerCli:
             ]
             timeout = self.timeout + wait_seconds
         return await run(args, cwd=folder, env={**env, **self.env}, timeout=timeout, check=False)
+
+    async def remove(self, stack_type: StackType, name: str) -> Result:
+        if stack_type == StackType.SWARM:
+            args = ["docker", "stack", "rm", name]
+        else:
+            args = ["docker", "compose", "--project-name", name, "down"]
+        return await run(args, env=self.env, timeout=self.timeout, check=False)
 
     async def remove_secrets(self, names: list[str]) -> Result:
         return await run(

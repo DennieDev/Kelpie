@@ -10,18 +10,24 @@ from sqlalchemy.orm import selectinload
 
 from swarmer.auth.access import Access, Forbidden
 from swarmer.config import Settings
+from swarmer.docker.views import STACK_LABEL
+from swarmer.edge.hub import EndpointOffline, Target
+from swarmer.locks import try_lock
 from swarmer.models import (
     Deployment,
     DeploymentEvent,
     DeploymentStatus,
     DeployMode,
     EditMode,
+    Outcome,
     Revision,
     Role,
     Stack,
     StackType,
 )
+from swarmer.process import CommandTimeout
 from swarmer.server.deps import DB, CurrentAccess, current_user
+from swarmer.stacks.adopt import COMPOSE_PROJECT
 from swarmer.stacks.deployments import WAITING, queue_deployment
 
 router = APIRouter(prefix="/api", tags=["stacks"], dependencies=[Depends(current_user)])
@@ -236,6 +242,52 @@ async def list_stacks(db: DB, access: CurrentAccess) -> list[StackOut]:
 async def get_stack(stack_id: uuid.UUID, db: DB, access: CurrentAccess) -> StackOut:
     access.require(Role.VIEWER, stack_id)
     return await stack_out(db, await _get_stack(db, stack_id))
+
+
+@router.delete("/stacks/{stack_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_stack(
+    stack_id: uuid.UUID, request: Request, db: DB, access: CurrentAccess
+) -> None:
+    """Take down what is left running of a stack whose folder was removed from git, and forget
+    the stack with its revisions and deployments."""
+    access.require(Role.ADMIN, stack_id, action="stack.remove")
+    stack = await _get_stack(db, stack_id)
+    if stack.removed_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Remove the stack's folder from git first.")
+    try:
+        target: Target = request.app.state.targets(stack.endpoint_id)
+    except EndpointOffline as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    if target.reader is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "No Docker connection configured.")
+    async with try_lock(request.app.state.engine, f"deploy:{stack.id}") as acquired:
+        if not acquired:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "A deployment of this stack is running. Try again later."
+            )
+        try:
+            if stack.type == StackType.SWARM:
+                running = bool(await target.reader.services(label=f"{STACK_LABEL}={stack.name}"))
+            else:
+                running = bool(await target.reader.containers(f"{COMPOSE_PROJECT}={stack.name}"))
+            result = await target.cli.remove(stack.type, stack.name) if running else None
+        except CommandTimeout as exc:
+            raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, str(exc)) from exc
+        if result is not None and not result.ok:
+            access.audit(
+                db, "stack.remove", outcome=Outcome.FAILED, target=stack.name, stack_id=stack.id
+            )
+            await db.commit()
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, result.summary())
+        access.audit(
+            db,
+            "stack.remove",
+            target=stack.name,
+            stack_id=stack.id,
+            details={"path": stack.path, "took_down": running},
+        )
+        await db.delete(stack)
+        await db.commit()
 
 
 @router.get("/stacks/{stack_id}/revisions")

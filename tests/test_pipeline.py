@@ -94,6 +94,10 @@ class FakeCli:
             self.secret_files = {f.name: f.read_text() for f in secrets_dir.iterdir()}
         return self.apply_result
 
+    async def remove(self, stack_type: StackType, name: str) -> Result:
+        self.calls.append(f"remove {stack_type} {name}")
+        return _ok()
+
     async def remove_secrets(self, names: list[str]) -> Result:
         self.calls.append(f"remove-secrets {' '.join(sorted(names))}")
         self.removed_secrets = list(names)
