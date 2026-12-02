@@ -1,0 +1,220 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ImageMetadata } from 'astro';
+import { getImage, Image } from 'astro:assets';
+
+interface Item {
+	name: string;
+	label: string;
+	alt: string;
+}
+
+interface Props {
+	items: Item[];
+}
+
+const { items } = Astro.props;
+const images = import.meta.glob<{ default: ImageMetadata }>('../assets/screenshots/*.png', {
+	eager: true,
+});
+const source = (name: string, theme: string) =>
+	images[`../assets/screenshots/${name}-${theme}.png`].default;
+const large = async (name: string, theme: string) =>
+	(await getImage({ src: source(name, theme), width: 2560, format: 'webp' })).src;
+const full = await Promise.all(
+	items.map(async (item) => ({
+		alt: item.alt,
+		light: await large(item.name, 'light'),
+		dark: await large(item.name, 'dark'),
+	})),
+);
+---
+
+<div class="gallery not-content" data-gallery>
+	<div class="row">
+		{
+			items.map((item, index) => (
+				<figure>
+					<button type="button" data-index={index} aria-label={`Enlarge: ${item.alt}`}>
+						<Image
+							class="light-only"
+							src={source(item.name, 'light')}
+							alt=""
+							widths={[480, 960]}
+							sizes="14rem"
+						/>
+						<Image
+							class="dark-only"
+							src={source(item.name, 'dark')}
+							alt=""
+							widths={[480, 960]}
+							sizes="14rem"
+						/>
+					</button>
+					<figcaption>{item.label}</figcaption>
+				</figure>
+			))
+		}
+	</div>
+	<dialog aria-label="Screenshot">
+		<div class="frame">
+			<img class="light-only" data-light alt="" />
+			<img class="dark-only" data-dark alt="" />
+		</div>
+		<div class="bar">
+			<button type="button" data-step="-1" aria-label="Previous screenshot">&larr;</button>
+			<button type="button" data-step="1" aria-label="Next screenshot">&rarr;</button>
+			<p data-caption></p>
+			<button type="button" data-close aria-label="Close">&times;</button>
+		</div>
+	</dialog>
+	<script type="application/json" data-items set:html={JSON.stringify(full)} />
+</div>
+
+<script>
+	interface Shot {
+		alt: string;
+		light: string;
+		dark: string;
+	}
+
+	for (const gallery of document.querySelectorAll<HTMLElement>('[data-gallery]')) {
+		const shots: Shot[] = JSON.parse(gallery.querySelector('[data-items]')!.textContent!);
+		const dialog = gallery.querySelector('dialog')!;
+		const light = dialog.querySelector<HTMLImageElement>('[data-light]')!;
+		const dark = dialog.querySelector<HTMLImageElement>('[data-dark]')!;
+		const caption = dialog.querySelector('[data-caption]')!;
+		let current = 0;
+
+		const show = (index: number) => {
+			current = (index + shots.length) % shots.length;
+			const shot = shots[current];
+			light.src = shot.light;
+			dark.src = shot.dark;
+			light.alt = dark.alt = shot.alt;
+			caption.textContent = shot.alt;
+		};
+
+		for (const button of gallery.querySelectorAll<HTMLButtonElement>('[data-index]')) {
+			button.addEventListener('click', () => {
+				show(Number(button.dataset.index));
+				dialog.showModal();
+			});
+		}
+		for (const button of dialog.querySelectorAll<HTMLButtonElement>('[data-step]')) {
+			button.addEventListener('click', () => show(current + Number(button.dataset.step)));
+		}
+		dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
+		// A click outside the image, on the backdrop or the empty frame, closes it.
+		dialog.addEventListener('click', (event) => {
+			const target = event.target as HTMLElement;
+			if (target === dialog || target.classList.contains('frame')) dialog.close();
+		});
+		dialog.addEventListener('keydown', (event) => {
+			if (event.key === 'ArrowLeft') show(current - 1);
+			if (event.key === 'ArrowRight') show(current + 1);
+		});
+	}
+</script>
+
+<style>
+	.gallery {
+		margin: 1.5rem 0;
+	}
+	.row {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(11rem, 1fr));
+		gap: 1rem;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		padding-bottom: 0.5rem;
+	}
+	figure {
+		margin: 0;
+		scroll-snap-align: start;
+	}
+	figure button {
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.5rem;
+		overflow: hidden;
+		background: none;
+		cursor: zoom-in;
+		transition:
+			border-color 0.15s,
+			transform 0.15s;
+	}
+	figure button:hover,
+	figure button:focus-visible {
+		border-color: var(--sl-color-accent);
+		transform: translateY(-2px);
+	}
+	figure :global(img) {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	figcaption {
+		margin-top: 0.5rem;
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+		text-align: center;
+	}
+	dialog {
+		margin: auto;
+		width: min(96vw, 1600px);
+		max-width: none;
+		max-height: 96vh;
+		padding: 0;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-text);
+	}
+	dialog::backdrop {
+		background: rgb(0 0 0 / 0.7);
+	}
+	.frame {
+		display: flex;
+		justify-content: center;
+	}
+	.frame :global(img) {
+		display: block;
+		max-width: 100%;
+		max-height: calc(96vh - 4rem);
+		width: auto;
+		height: auto;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem 0.9rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.bar p {
+		flex: 1;
+		margin: 0;
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+	}
+	.bar button {
+		padding: 0.2rem 0.65rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.4rem;
+		background: none;
+		color: var(--sl-color-text);
+		font-size: 1rem;
+		line-height: 1.4;
+		cursor: pointer;
+	}
+	.bar button:hover {
+		border-color: var(--sl-color-accent);
+	}
+	:global([data-theme='light']) .gallery :global(.dark-only),
+	:global([data-theme='dark']) .gallery :global(.light-only) {
+		display: none;
+	}
+</style>

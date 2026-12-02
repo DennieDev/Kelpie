@@ -6,6 +6,9 @@ Swarmer deploys stacks from a git repository, shows exactly what is running and 
 isn't, and writes changes made in the UI back to git. A failed deploy never changes what's in
 git: it is marked failed, and rolling back is a deploy of an older revision you ask for.
 
+It is free software under the AGPL-3.0, with every feature in the one image, including OIDC
+login, roles per stack, and the audit log. No paid edition, no account, no telemetry.
+
 > Early development. Nothing here is ready for use yet.
 
 <picture>
