@@ -87,6 +87,25 @@ Drop the Traefik labels and the `traefik` network from the stack file. Swarmer l
   from `X-Forwarded-For`. Swarm overlay networks use `10.0.0.0/8` unless the Swarm was set up with
   another address pool.
 
+### Client addresses
+
+The audit log and the API token list record the address each request came from. Swarmer reads
+`X-Forwarded-For` from right to left and takes the first address that isn't in
+`SWARMER_TRUSTED_PROXIES`, so every proxy between the client and Swarmer has to be listed there.
+If the log shows your proxy's or CDN's addresses instead of your users', a hop is missing.
+
+Behind Cloudflare or another CDN in front of Traefik, two settings are needed:
+
+- Traefik has to trust the CDN, or it replaces the CDN's `X-Forwarded-For` with its own. On the
+  entrypoint, list the CDN's ranges under `forwardedHeaders.trustedIPs`; Cloudflare publishes
+  them at [cloudflare.com/ips](https://www.cloudflare.com/ips/).
+- Swarmer has to trust both: add the same ranges to `SWARMER_TRUSTED_PROXIES` after the
+  `traefik` network, comma-separated.
+
+Without a proxy, a port published through Swarm's routing mesh hides the client: requests arrive
+from the ingress network's address. Publish the port with `mode: host` on the node that runs the
+server, or put a proxy in front.
+
 ## What runs where
 
 | Service | Where | Mounts |

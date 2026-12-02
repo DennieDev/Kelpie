@@ -20,7 +20,7 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `MIGRATE_ON_START` | `true` | Apply database migrations when the server starts. |
 | `HOST`, `PORT` | `0.0.0.0`, `8000` | Address the server listens on. |
 | `PUBLIC_URL` | from the request | External address, for OIDC redirect URIs, edge agent keys, and links in notifications. |
-| `TRUSTED_PROXIES` | `127.0.0.1` | Comma-separated IPs or CIDRs whose forwarded headers are trusted. |
+| `TRUSTED_PROXIES` | `127.0.0.1` | Comma-separated IPs or CIDRs whose forwarded headers are trusted. Behind a CDN, include its ranges; see [Client addresses](/install/#client-addresses). |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error`. |
 | `DATA_DIR` | `/var/lib/swarmer` | Git checkouts and SSH known hosts. Swarmer recreates the checkouts if lost. |
 | `DOCKER_HOST` | `DOCKER_HOST`, then the local socket | Docker daemon to use for the local endpoint. |
