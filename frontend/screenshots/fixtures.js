@@ -413,7 +413,12 @@ export const conflict = {
 			path: 'compose.yaml',
 			base: shopCompose,
 			theirs: shopCompose.replace('shop-web:2.14.0', 'shop-web:2.15.0').replace('shop-api:2.14.0', 'shop-api:2.15.0'),
-			yours: shopCompose.replace('replicas: 3', 'replicas: 4')
+			yours: shopCompose.replace('replicas: 3', 'replicas: 4'),
+			merged: shopCompose
+				.replace('shop-web:2.14.0', 'shop-web:2.15.0')
+				.replace('shop-api:2.14.0', 'shop-api:2.15.0')
+				.replace('replicas: 3', 'replicas: 4'),
+			clean: true
 		}
 	]
 };
