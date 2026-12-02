@@ -398,6 +398,9 @@ export interface FileConflict {
 	base: string | null;
 	theirs: string | null;
 	yours: string | null;
+	// Both changes combined, with conflict markers where they overlap.
+	merged: string | null;
+	clean: boolean;
 }
 
 export interface ConflictBody {

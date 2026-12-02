@@ -18,7 +18,7 @@ from swarmer.forges import Forge, ForgeError, open_pull_request
 from swarmer.git import GitError, GitMirror, Identity, PushRejected
 from swarmer.locks import lock
 from swarmer.models import EditMode, Repository, Stack, StackType, User
-from swarmer.process import CommandTimeout
+from swarmer.process import CommandTimeout, run
 from swarmer.sops import SECRETS_FILE, Sops, SopsError, recipients_for
 from swarmer.stacks.settings import COMPOSE_FILES
 from swarmer.stacks.sync import Syncer, SyncResult, credentials_for, mirror_for
@@ -51,6 +51,44 @@ class FileConflict:
     base: str | None
     theirs: str | None
     yours: str | None
+    # Both changes combined; where they overlap it holds conflict markers and `clean` is false.
+    merged: str | None = None
+    clean: bool = True
+
+
+async def merge(base: str | None, theirs: str | None, yours: str | None) -> tuple[str | None, bool]:
+    """Combine the change made in git with yours, as `git merge-file` does."""
+    if yours in (base, theirs):
+        return theirs, True
+    if theirs == base:
+        return yours, True
+    if base is None or theirs is None or yours is None:
+        return yours, False
+    with tempfile.TemporaryDirectory(prefix="swarmer-merge-") as tmp:
+        files = {name: Path(tmp, name) for name in ("yours", "base", "theirs")}
+        for name, text in (("yours", yours), ("base", base), ("theirs", theirs)):
+            files[name].write_text(text)
+        result = await run(
+            [
+                "git",
+                "merge-file",
+                "-L",
+                "your version",
+                "-L",
+                "before",
+                "-L",
+                "git",
+                str(files["yours"]),
+                str(files["base"]),
+                str(files["theirs"]),
+            ],
+            timeout=30,
+            check=False,
+        )
+        # The exit code is the number of conflicts; anything above 127 is an error.
+        if not 0 <= result.returncode < 128:
+            return yours, False
+        return files["yours"].read_text(), result.returncode == 0
 
 
 class EditConflict(Exception):
@@ -171,7 +209,9 @@ class StackEditor:
             def text(source: dict[str, bytes], key: str = path) -> str | None:
                 return _decode(source[key]) if key in source else None
 
-            conflicts.append(FileConflict(path, text(base_files), text(tip_files), text(yours)))
+            before, now, mine = text(base_files), text(tip_files), text(yours)
+            merged, clean = await merge(before, now, mine)
+            conflicts.append(FileConflict(path, before, now, mine, merged, clean))
         return conflicts
 
     async def _validate(

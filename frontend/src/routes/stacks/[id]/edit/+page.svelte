@@ -124,7 +124,7 @@
 				const body = e.body as ConflictBody;
 				conflict = {
 					tip: body.tip,
-					files: body.conflicts.map((c) => ({ ...c, resolved: c.yours ?? '' }))
+					files: body.conflicts.map((c) => ({ ...c, resolved: c.merged ?? c.yours ?? '' }))
 				};
 			} else if (e instanceof ApiError && e.status === 422 && e.message.includes("doesn't validate")) {
 				invalid = e.message;
@@ -155,8 +155,15 @@
 		);
 	}
 
+	const MARKER = /^(<{7}|={7}|>{7})( |$)/m;
+
 	function saveResolved(validate = true) {
 		if (!conflict) return;
+		const marked = conflict.files.find((f) => f.yours !== null && MARKER.test(f.resolved));
+		if (marked) {
+			error = `${marked.path} still has conflict markers. Pick what to keep there first.`;
+			return;
+		}
 		const resolved = new Map(conflict.files.map((f) => [f.path, f]));
 		const changes = changed.map((p) => {
 			const file = resolved.get(p);
@@ -195,7 +202,8 @@
 	<h1>Someone else changed this stack</h1>
 	<p class="muted">
 		Git moved to <code>{conflict.tip.slice(0, 10)}</code> while you were editing. For each file,
-		review what changed in git, then edit your version on the right until it's what you want.
+		review what changed in git, then check the merged result on the right and edit it until it's what
+		you want.
 	</p>
 	{#each conflict.files as file (file.path)}
 		<h2><code>{file.path}</code></h2>
@@ -206,7 +214,15 @@
 		{#if file.yours === null}
 			<p>You deleted this file; saving keeps it deleted.</p>
 		{:else}
-			<p class="muted">Git now → your version (editable)</p>
+			{#if file.clean}
+				<p class="muted">Git now → both changes merged (editable)</p>
+			{:else}
+				<p class="warn-text">
+					Git now → merged, but you both changed the same lines. Keep what you want between the
+					<code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code> markers and
+					remove the markers (editable).
+				</p>
+			{/if}
 			<MergeEditor left={file.theirs ?? ''} bind:right={file.resolved} path={file.path} />
 		{/if}
 	{/each}
@@ -345,6 +361,9 @@
 {/if}
 
 <style>
+	.warn-text {
+		color: var(--warn);
+	}
 	.layout {
 		display: grid;
 		grid-template-columns: 260px 1fr;

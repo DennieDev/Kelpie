@@ -157,7 +157,46 @@ async def test_conflicting_change_is_refused_with_three_versions(env: Env) -> No
     assert "1.28" in conflict.theirs
     assert conflict.yours is not None
     assert "1.29" in conflict.yours
+    assert not conflict.clean
+    assert conflict.merged is not None
+    assert "<<<<<<< your version" in conflict.merged
+    assert "1.28" in conflict.merged
+    assert "1.29" in conflict.merged
     assert env.origin.head() == theirs
+
+
+async def test_separate_changes_are_merged_for_review(env: Env) -> None:
+    await env.setup()
+    longer = COMPOSE + "    ports:\n      - 8080:80\n    environment:\n      MODE: prod\n"
+    env.origin.write("stacks/web/compose.yaml", longer)
+    base = env.origin.commit("Longer compose file")
+    env.origin.write("stacks/web/compose.yaml", longer.replace("alpine", "1.28"))
+    env.origin.commit("Someone else")
+
+    with pytest.raises(EditConflict) as exc:
+        await env.editor.save(
+            await env.stack(), USER, base, {"compose.yaml": longer.replace("prod", "staging")}, "x"
+        )
+    [conflict] = exc.value.conflicts
+    assert conflict.clean
+    assert conflict.merged == longer.replace("alpine", "1.28").replace("prod", "staging")
+
+
+@pytest.mark.parametrize(
+    ("base", "theirs", "yours", "expected"),
+    [
+        ("a\n", "b\n", "a\n", ("b\n", True)),
+        ("a\n", "a\n", "c\n", ("c\n", True)),
+        ("a\n", "b\n", "b\n", ("b\n", True)),
+        ("a\n", None, "c\n", ("c\n", False)),
+        ("a\n", "b\n", None, (None, False)),
+        (None, "b\n", "c\n", ("c\n", False)),
+    ],
+)
+async def test_merge_without_git(
+    base: str | None, theirs: str | None, yours: str | None, expected: tuple[str | None, bool]
+) -> None:
+    assert await editing.merge(base, theirs, yours) == expected
 
 
 async def test_invalid_compose_is_not_committed(env: Env) -> None:
