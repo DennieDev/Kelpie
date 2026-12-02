@@ -63,14 +63,14 @@ function show(data: StackContainers, deploying = false) {
 it('keeps healthy services closed outside a deploy', () => {
 	show(healthy());
 	expect(screen.queryByText('api.1')).toBeNull();
-	expect(screen.getByText('Expand all')).toBeTruthy();
+	expect(screen.getByLabelText('Show the tasks of every service')).toBeTruthy();
 });
 
 it('opens every service during a deploy', () => {
 	show(healthy(), true);
 	expect(screen.getByText('api.1')).toBeTruthy();
 	expect(screen.getByText('web.1')).toBeTruthy();
-	expect(screen.getByText('Collapse all')).toBeTruthy();
+	expect(screen.getByLabelText('Hide the tasks of every service')).toBeTruthy();
 });
 
 it('shows starting tasks next to the ones they replace', () => {
@@ -87,9 +87,9 @@ it('shows starting tasks next to the ones they replace', () => {
 
 it('expands and collapses all services', async () => {
 	show(healthy());
-	await fireEvent.click(screen.getByText('Expand all'));
+	await fireEvent.click(screen.getByLabelText('Show the tasks of every service'));
 	expect(screen.getByText('api.1')).toBeTruthy();
 	expect(screen.getByText('web.1')).toBeTruthy();
-	await fireEvent.click(screen.getByText('Collapse all'));
+	await fireEvent.click(screen.getByLabelText('Hide the tasks of every service'));
 	expect(screen.queryByText('api.1')).toBeNull();
 });

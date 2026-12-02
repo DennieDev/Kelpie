@@ -5,7 +5,7 @@ export class FakeSocket {
 
 	onopen: (() => void) | null = null;
 	onmessage: ((e: { data: string }) => void) | null = null;
-	onclose: (() => void) | null = null;
+	onclose: ((e: { code: number; reason: string }) => void) | null = null;
 	closed = false;
 
 	constructor(readonly url: string) {
@@ -21,15 +21,19 @@ export class FakeSocket {
 	}
 
 	send(change: object) {
-		this.onmessage?.({ data: JSON.stringify(change) });
+		this.receive(JSON.stringify(change));
+	}
+
+	receive(data: string) {
+		this.onmessage?.({ data });
 	}
 
 	drop() {
-		this.onclose?.();
+		this.onclose?.({ code: 1006, reason: '' });
 	}
 
 	close() {
 		this.closed = true;
-		this.onclose?.();
+		this.onclose?.({ code: 1000, reason: '' });
 	}
 }

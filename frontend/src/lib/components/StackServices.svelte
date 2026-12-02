@@ -127,11 +127,6 @@
 		{#if !data.agents}· logs and consoles need the Swarmer agent on this stack's hosts{/if}
 	</span>
 	<span class="controls">
-		{#if data.services.length > 1}
-			<button class="link" onclick={() => setAll(!allOpen)}>
-				{allOpen ? 'Collapse all' : 'Expand all'}
-			</button>
-		{/if}
 		<label class="switch">
 			<input type="checkbox" bind:checked={onlyRunning} />
 			<span class="track"><span class="thumb"></span></span>
@@ -145,7 +140,19 @@
 	<table class="services">
 		<thead>
 			<tr>
-				<th class="expand"></th>
+				<th class="expand" class:open={allOpen}>
+					{#if data.services.length > 1}
+						<button
+							class="chevron"
+							aria-expanded={allOpen}
+							aria-label={allOpen ? 'Hide the tasks of every service' : 'Show the tasks of every service'}
+							title={allOpen ? 'Collapse all' : 'Expand all'}
+							onclick={() => setAll(!allOpen)}
+						>
+							<Icon name="chevron" size={14} />
+						</button>
+					{/if}
+				</th>
 				<th>Name</th>
 				<th>Image</th>
 				<th>Scheduling</th>
@@ -296,46 +303,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 1rem;
-	}
-	.switch {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		cursor: pointer;
-		user-select: none;
-	}
-	.switch input {
-		position: absolute;
-		opacity: 0;
-		pointer-events: none;
-	}
-	.track {
-		width: 30px;
-		height: 17px;
-		border-radius: 999px;
-		background: var(--border-strong);
-		position: relative;
-		transition: background 0.15s;
-	}
-	.thumb {
-		position: absolute;
-		top: 2px;
-		left: 2px;
-		width: 13px;
-		height: 13px;
-		border-radius: 50%;
-		background: #fff;
-		transition: transform 0.15s;
-	}
-	.switch input:checked + .track {
-		background: var(--accent);
-	}
-	.switch input:checked + .track .thumb {
-		transform: translateX(13px);
-	}
-	.switch input:focus-visible + .track {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
 	}
 	.scroll {
 		overflow-x: auto;

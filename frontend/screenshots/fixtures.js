@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Made-up API responses for the screenshots. Times are relative to when the script runs, so
-// "2 minutes ago" stays true.
+// Made-up API responses for the screenshots. The browser's clock is fixed at `now`, so the
+// images only change when the UI does.
 
-const now = Date.now();
+export const now = Date.parse('2026-11-30T14:35:00Z');
 const minutes = (n) => new Date(now - n * 60_000).toISOString();
 const hours = (n) => minutes(n * 60);
 const days = (n) => hours(n * 24);

@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { conflict, ids, respond } from './fixtures.js';
+import { conflict, ids, now, respond } from './fixtures.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const build = join(here, '..', 'build');
@@ -80,8 +80,11 @@ try {
 		const context = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 			deviceScaleFactor: 2,
-			colorScheme
+			colorScheme,
+			locale: 'en-US',
+			timezoneId: 'UTC'
 		});
+		await context.clock.setFixedTime(now);
 		for (const shot of shots) {
 			const page = await context.newPage();
 			await mockApi(page);

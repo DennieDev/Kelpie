@@ -311,3 +311,44 @@ textarea:focus {
 	color: var(--accent);
 	border-bottom-color: var(--accent);
 }
+
+.switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	cursor: pointer;
+	user-select: none;
+}
+.switch input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+.switch .track {
+	width: 30px;
+	height: 17px;
+	border-radius: 999px;
+	background: var(--border-strong);
+	position: relative;
+	transition: background 0.15s;
+}
+.switch .thumb {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 13px;
+	height: 13px;
+	border-radius: 50%;
+	background: #fff;
+	transition: transform 0.15s;
+}
+.switch input:checked + .track {
+	background: var(--accent);
+}
+.switch input:checked + .track .thumb {
+	transform: translateX(13px);
+}
+.switch input:focus-visible + .track {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}

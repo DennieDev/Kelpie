@@ -16,10 +16,16 @@
 	let pre: HTMLPreElement | undefined = $state();
 	let socket: WebSocket | undefined;
 	let partial = '';
+	// Whether the view sticks to the newest line; scrolling up to read stops that.
+	let pinned = true;
 
 	async function scrollToEnd() {
 		await tick();
 		if (pre) pre.scrollTop = pre.scrollHeight;
+	}
+
+	function onScroll() {
+		if (pre) pinned = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24;
 	}
 
 	async function load() {
@@ -30,6 +36,7 @@
 				`${source}/logs?tail=${tail}`
 			);
 			lines = result.lines;
+			pinned = true;
 			scrollToEnd();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
@@ -42,12 +49,13 @@
 		partial = '';
 		error = undefined;
 		following = true;
+		pinned = true;
 		socket = new WebSocket(websocketUrl(`${source}/logs/follow?tail=${tail}`));
 		socket.onmessage = (event: MessageEvent<string>) => {
 			const parts = (partial + event.data).split('\n');
 			partial = parts.pop() ?? '';
 			lines = [...lines, ...parts].slice(-MAX_LINES);
-			scrollToEnd();
+			if (pinned) scrollToEnd();
 		};
 		socket.onclose = (event) => {
 			following = false;
@@ -70,7 +78,7 @@
 		const id = source;
 		if (id === loadedFor) return;
 		loadedFor = id;
-		untrack(load);
+		untrack(follow);
 	});
 	onDestroy(stop);
 </script>
@@ -84,21 +92,24 @@
 			{/each}
 		</select>
 	</label>
-	<button onclick={load} disabled={following}>Refresh</button>
-	{#if following}
-		<button onclick={stop}>Stop following</button>
-	{:else}
-		<button onclick={follow}>Follow</button>
-	{/if}
-	{#if following}<span class="muted">following…</span>{/if}
+	<label class="switch">
+		<input
+			type="checkbox"
+			checked={following}
+			onchange={(e) => (e.currentTarget.checked ? follow() : stop())}
+		/>
+		<span class="track"><span class="thumb"></span></span>
+		Follow
+	</label>
+	{#if !following}<button onclick={load}>Refresh</button>{/if}
 </div>
 {#if error}<p class={agentsMissing(error) ? 'muted' : 'error'}>{error}</p>{/if}
-<pre bind:this={pre}>{lines.join('\n') || 'No log output.'}</pre>
+<pre bind:this={pre} onscroll={onScroll}>{lines.join('\n') || 'No log output.'}</pre>
 
 <style>
 	.toolbar {
 		display: flex;
-		gap: 0.6rem;
+		gap: 1rem;
 		align-items: center;
 		margin-bottom: 0.75rem;
 	}
