@@ -38,7 +38,7 @@ instead of picking a winner.
 | Stack | A folder in a repository with a compose file. Deployed as a Swarm stack or a Compose project. |
 | Revision | A snapshot of a stack folder at a specific commit. Revisions don't change. |
 | Deployment | One attempt to make an endpoint match a revision. |
-| Agent | A Swarmer process on every node for things only that node can do: logs, terminals, mount checks. |
+| Agent | A Swarmer process on every node for things only that node can do: logs, terminals, mount checks, usage figures. |
 
 ## What it doesn't do
 

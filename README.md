@@ -52,8 +52,8 @@ and Postgres, behind Traefik. Settings and keys go in a `.env` file next to it; 
 
 The agent mounts the Docker socket and the host filesystem read-only. It answers only to the
 server (shared token, encrypted overlay network) and gives Swarmer what a manager can't see on
-its own: container logs and terminals on every node, bind mount checks before a deploy, and
-per-node disk, image, and volume details.
+its own: container logs and terminals on every node, bind mount checks before a deploy,
+per-node CPU, memory, and disk usage, and image and volume details.
 
 ## Other hosts and clusters
 
@@ -117,8 +117,9 @@ them to check images before a deploy and passes them to Swarm.
 
 ## Notifications and drift
 
-Under Notifications, send deploy results, approval requests, image updates, drift, and node,
-agent, or endpoint outages to a webhook, Slack, or email. Email needs an SMTP server:
+Under Notifications, send deploy results, approval requests, image updates, drift, node,
+agent, or endpoint outages, and disks that are almost full (`SWARMER_DISK_ALERT_PERCENT`, 90 by
+default) to a webhook, Slack, or email. Email needs an SMTP server:
 
 ```sh
 SWARMER_SMTP_HOST=smtp.example.com

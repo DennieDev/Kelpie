@@ -42,10 +42,11 @@ Docker socket and `/` (read-only) mounted. Everything it does is scoped to its o
 - container exec (terminals) and container logs,
 - bind mount checks: whether a path exists, whether it's a file or a directory, who owns it,
 - volume listing and browsing,
-- disk usage, image list, and image pruning.
+- CPU, memory, load, and filesystem usage of the host, read from `/proc` and the mount table,
+- Docker disk usage, image list, and image pruning.
 
 The server finds agents through Swarm DNS (`tasks.agent`), which returns one address per task.
-Agents listen only on an encrypted overlay network and require the shared token. Path checks
+Every 30 seconds the server asks each agent for its usage figures and keeps the last hour in memory. Agents listen only on an encrypted overlay network and require the shared token. Path checks
 resolve symlinks and reject paths outside the host root.
 
 Edge agents on other hosts connect out to the server over a WebSocket instead. See

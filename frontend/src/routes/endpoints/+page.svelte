@@ -2,13 +2,19 @@
 <script lang="ts">
 	import { api, errorMessage } from '#lib/api.ts';
 	import Badge from '#lib/components/Badge.svelte';
+	import HostUsage from '#lib/components/HostUsage.svelte';
+	import UsagePanel from '#lib/components/UsagePanel.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
-	import type { Endpoint, EndpointKey } from '#lib/types.ts';
+	import type { Endpoint, EndpointKey, Metrics } from '#lib/types.ts';
 
 	const endpoints = poll<Endpoint[]>(() => '/endpoints', 10_000, { topics: ['endpoints'] });
+	const metrics = poll<Metrics>(() => '/metrics', 30_000);
+	const host = (id: string) => metrics.data?.hosts.find((h) => h.endpoint_id === id);
+	const threshold = $derived(metrics.data?.disk_alert_percent ?? 90);
+	let open = $state<string | undefined>();
 
 	let name = $state('');
 	let error = $state<string | undefined>();
@@ -78,10 +84,11 @@
 	{#if endpoints.data.length}
 		<table>
 			<thead>
-				<tr><th>Name</th><th>Status</th><th>Host</th><th>Docker</th><th>Stacks</th><th></th></tr>
+				<tr><th>Name</th><th>Status</th><th>Host</th><th>Docker</th><th>Usage</th><th>Stacks</th><th></th></tr>
 			</thead>
 			<tbody>
 				{#each endpoints.data as e (e.id)}
+					{@const usage = host(e.id)}
 					<tr>
 						<td><strong>{e.name}</strong></td>
 						<td>
@@ -106,6 +113,20 @@
 						<td class="muted">
 							{e.docker_version ?? '–'}{#if e.agent_version}, agent {e.agent_version}{/if}
 						</td>
+						<td>
+							{#if usage?.stats}
+								<div class="usage">
+									<HostUsage host={usage} part="cpu" {threshold} />
+									<HostUsage host={usage} part="memory" {threshold} />
+									<HostUsage host={usage} part="disk" {threshold} />
+								</div>
+								<button class="link" onclick={() => (open = open === e.id ? undefined : e.id)}>
+									{open === e.id ? 'hide details' : 'details'}
+								</button>
+							{:else}
+								<span class="muted" title={usage?.error ?? undefined}>–</span>
+							{/if}
+						</td>
 						<td>{e.stacks.join(', ') || '–'}</td>
 						<td class="actions">
 							{#if can('admin')}
@@ -116,6 +137,13 @@
 							{/if}
 						</td>
 					</tr>
+					{#if open === e.id && usage && metrics.data}
+						<tr class="details">
+							<td colspan="7">
+								<UsagePanel host={usage} interval={metrics.data.interval} {threshold} />
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -151,6 +179,14 @@
 	}
 	.actions {
 		white-space: nowrap;
+	}
+	.usage {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.details td {
+		background: var(--panel-alt);
+		padding: 0.9rem;
 	}
 	.row {
 		display: flex;

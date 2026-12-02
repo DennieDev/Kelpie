@@ -53,6 +53,7 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `COMMAND_TIMEOUT` | `2m` | Limit for each docker and git command. |
 | `UPDATE_INTERVAL` | `6h` | How often `x-updates` policies are checked. |
 | `DRIFT_INTERVAL` | `5m` | How often running services are compared with the last deploy. |
+| `DISK_ALERT_PERCENT` | `90` | Send `disk.full` once a node's filesystem is this full. `0` turns the alert off. See [Node usage](/operations/node-usage/). |
 | `BACKGROUND_JOBS` | `true` | Set to `false` to run the API without the git poller and deploy worker. |
 
 ## History

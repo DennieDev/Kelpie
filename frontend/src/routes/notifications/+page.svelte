@@ -21,6 +21,8 @@
 		{ value: 'node.down', label: 'Node down' },
 		{ value: 'agent.unreachable', label: 'Agent unreachable' },
 		{ value: 'endpoint.disconnected', label: 'Endpoint disconnected' },
+		{ value: 'disk.full', label: 'Disk almost full' },
+		{ value: 'disk.recovered', label: 'Disk no longer almost full' },
 		{ value: 'forge_token.expiring', label: 'Forge token expires or stopped working' }
 	];
 	const labels = Object.fromEntries(events.map((e) => [e.value, e.label]));

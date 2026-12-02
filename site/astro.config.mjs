@@ -54,6 +54,7 @@ export default defineConfig({
 					label: 'Running Swarmer',
 					items: [
 						'operations/endpoints',
+						'operations/node-usage',
 						'operations/access',
 						'operations/notifications',
 						'operations/webhooks',

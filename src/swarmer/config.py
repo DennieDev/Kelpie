@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator, SecretStr
+from pydantic import BeforeValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SWARM_SECRETS_DIR = Path("/run/secrets")
@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     update_interval: Duration = timedelta(hours=6)
     # How often running Swarm services are compared with what was last deployed.
     drift_interval: Duration = timedelta(minutes=5)
+    # Announce a node's filesystem once it is this full (percent of usable space); 0 turns
+    # the alert off. It counts as recovered 5 points below.
+    disk_alert_percent: float = Field(default=90, ge=0, le=100)
     # Outgoing mail for email notification channels.
     smtp_host: str | None = None
     smtp_port: int = 587

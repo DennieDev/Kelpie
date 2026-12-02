@@ -578,3 +578,46 @@ export interface ContainerInfo {
 	started_at: string | null;
 	finished_at: string | null;
 }
+
+export interface FilesystemUsage {
+	path: string;
+	type: string;
+	total: number;
+	used: number;
+	free: number;
+	percent: number;
+	docker: boolean;
+}
+
+export interface SystemStats {
+	cpus: number;
+	cpu_percent: number;
+	load: [number, number, number];
+	memory: { total: number; used: number; available: number; swap_total: number; swap_used: number };
+	uptime: number;
+	filesystems: FilesystemUsage[];
+}
+
+export interface MetricsPoint {
+	at: number;
+	cpu: number;
+	memory: number;
+	disk: number | null;
+}
+
+export interface HostMetrics {
+	key: string;
+	name: string;
+	node_id: string | null;
+	endpoint_id: string | null;
+	stats: SystemStats | null;
+	at: number | null;
+	error: string | null;
+	history: MetricsPoint[];
+}
+
+export interface Metrics {
+	interval: number;
+	disk_alert_percent: number;
+	hosts: HostMetrics[];
+}

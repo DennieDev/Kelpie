@@ -9,6 +9,7 @@ import re
 import shlex
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
 import aiodocker
@@ -19,7 +20,7 @@ from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
 from swarmer import __version__
-from swarmer.agent import paths
+from swarmer.agent import paths, system
 from swarmer.agent.node import AiodockerNode, NodeDocker
 from swarmer.config import Settings, get_settings
 from swarmer.server.api.health import Health
@@ -29,6 +30,11 @@ log = logging.getLogger(__name__)
 CONTAINER_ID = re.compile(r"^[0-9a-f]{12,64}$")
 VOLUME_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 MAX_PATHS = 500
+# Longer gaps between calls average over too much; sample afresh instead.
+CPU_WINDOW = 300.0
+CPU_SAMPLE = 0.5
+STATVFS_TIMEOUT = 3.0
+MOUNTINFO = Path("/proc/self/mountinfo")
 
 Tail = Annotated[int, Query(ge=1, le=10_000)]
 
@@ -141,6 +147,7 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
     )
     app.state.settings = settings
     app.state.token = settings.agent_token.get_secret_value()
+    app.state.cpu = None
     root = settings.host_root
     auth = [Depends(require_token)]
 
@@ -186,6 +193,40 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
             containers=_usage(df.get("Containers") or [], "SizeRw"),
             volumes=_usage(volumes),
             build_cache=_usage(df.get("BuildCache") or []),
+        )
+
+    @app.get("/stats", dependencies=auth)
+    async def stats() -> system.SystemStats:
+        proc = system.proc_dir(root)
+        cpus, now = await asyncio.to_thread(system.cpu_times, proc)
+        before: system.CpuTimes | None = app.state.cpu
+        if before is None or now.at - before.at > CPU_WINDOW:
+            before = now
+            await asyncio.sleep(CPU_SAMPLE)
+            cpus, now = await asyncio.to_thread(system.cpu_times, proc)
+        app.state.cpu = now
+        docker_root = (await node_docker().info()).get("DockerRootDir") or None
+        mounts: list[system.Mount] = []
+        with contextlib.suppress(OSError):
+            mountinfo = await asyncio.to_thread(MOUNTINFO.read_text)
+            mounts = system.data_mounts(mountinfo, root, docker_root)
+        filesystems = []
+        for mount in mounts:
+            # A hung network mount blocks statvfs; leave it out rather than hold up the rest.
+            with contextlib.suppress(TimeoutError):
+                found = await asyncio.wait_for(
+                    asyncio.to_thread(system.usage, mount, root), STATVFS_TIMEOUT
+                )
+                if found is not None:
+                    filesystems.append(found)
+        system.mark_docker(filesystems, docker_root)
+        return system.SystemStats(
+            cpus=cpus,
+            cpu_percent=system.cpu_percent(before, now),
+            load=await asyncio.to_thread(system.load, proc),
+            memory=await asyncio.to_thread(system.memory, proc),
+            uptime=await asyncio.to_thread(system.uptime, proc),
+            filesystems=filesystems,
         )
 
     @app.get("/images", dependencies=auth)

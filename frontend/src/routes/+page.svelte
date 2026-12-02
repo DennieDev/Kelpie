@@ -11,6 +11,7 @@
 	import type {
 		Deployment,
 		ImageCheck,
+		Metrics,
 		Node,
 		ServiceSummary,
 		Stack,
@@ -26,6 +27,16 @@
 	const services = poll<ServiceSummary[]>(() => '/services');
 	const nodes = cluster ? poll<Node[]>(() => '/nodes') : undefined;
 	const tasks = cluster ? poll<Task[]>(() => '/tasks') : undefined;
+	const metrics = cluster ? poll<Metrics>(() => '/metrics', 30_000) : undefined;
+	const fullDisks = $derived.by(() => {
+		const threshold = metrics?.data?.disk_alert_percent ?? 0;
+		if (!threshold) return [];
+		return (metrics?.data?.hosts ?? []).flatMap((h) =>
+			(h.stats?.filesystems ?? [])
+				.filter((fs) => fs.percent >= threshold)
+				.map((fs) => ({ host: h, fs }))
+		);
+	});
 	const deployments = poll<Deployment[]>(() => '/deployments?limit=5', 5000, {
 		topics: ['deployments']
 	});
@@ -41,6 +52,7 @@
 	);
 
 	const troubled = $derived((services.data ?? []).filter(degraded));
+	const fullNodeDisks = $derived(fullDisks.filter((d) => d.host.node_id && !d.host.endpoint_id));
 	const badNodes = $derived((nodes?.data ?? []).filter((n) => n.state !== 'ready'));
 	const serviceNames = $derived(new Map((services.data ?? []).map((s) => [s.id, s.name])));
 	// Errors from the last hour, newest first (the API already sorts).
@@ -72,8 +84,12 @@
 		<a class="tile" href="/nodes">
 			<span class="label">Nodes</span>
 			<span class="value">{nodes.data?.length ?? '–'}</span>
-			<span class="hint" class:bad={badNodes.length}>
-				{badNodes.length ? `${badNodes.length} not ready` : 'all ready'}
+			<span class="hint" class:bad={badNodes.length || fullNodeDisks.length}>
+				{badNodes.length
+					? `${badNodes.length} not ready`
+					: fullNodeDisks.length
+						? `${fullNodeDisks.length} ${fullNodeDisks.length === 1 ? 'disk' : 'disks'} almost full`
+						: 'all ready'}
 			</span>
 		</a>
 	{/if}
@@ -125,7 +141,7 @@
 
 
 {#if isManager}
-	{#if troubled.length === 0 && badNodes.length === 0 && recentErrors.length === 0}
+	{#if troubled.length === 0 && badNodes.length === 0 && recentErrors.length === 0 && fullDisks.length === 0}
 		<h2>Cluster health</h2>
 		<p class="muted">Nothing wrong right now.</p>
 	{/if}
@@ -140,6 +156,29 @@
 						<td>{n.hostname}</td>
 						<td><Badge value={n.state} /></td>
 						<td>{n.message ?? ''}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+
+	{#if fullDisks.length}
+		<h2>Disks almost full</h2>
+		<table>
+			<thead><tr><th>Host</th><th>Filesystem</th><th>Used</th><th>Free</th></tr></thead>
+			<tbody>
+				{#each fullDisks as { host, fs } (host.key + fs.path)}
+					<tr>
+						<td>
+							{#if host.node_id && !host.endpoint_id}
+								<a href="/nodes/{host.node_id}">{host.name}</a>
+							{:else}
+								<a href="/endpoints">{host.name}</a>
+							{/if}
+						</td>
+						<td><code>{fs.path}</code></td>
+						<td><Badge value="{fs.percent.toFixed(0)}%" tone="bad" /></td>
+						<td>{bytes(fs.free)}</td>
 					</tr>
 				{/each}
 			</tbody>

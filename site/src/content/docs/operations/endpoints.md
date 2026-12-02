@@ -56,7 +56,8 @@ resolve stage, and Swarmer sends an `endpoint.disconnected` notification.
 
 ## Limits
 
-- The Nodes, Services, logs, and terminal pages only show `local` so far.
+- The Nodes, Services, logs, and terminal pages only show `local` so far. CPU, memory, and disk
+  usage of an endpoint's host are on the Endpoints page.
 - Remote Swarm clusters have one agent, on the manager it runs on. Bind mount checks there only
   cover that node.
 - Keep edge agents on the same version as the server. On upgrade, start them again with the new

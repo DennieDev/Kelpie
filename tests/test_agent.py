@@ -8,6 +8,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from swarmer.agent import app as agent_app
 from swarmer.agent import paths
 from swarmer.agent.app import create_app
 from tests.conftest import client_for, make_settings
@@ -72,7 +73,7 @@ class FakeNode:
         self.exec_calls: list[tuple[str, list[str]]] = []
 
     async def info(self) -> Mapping[str, Any]:
-        return {"Name": "node-a", "Swarm": {"NodeID": "n1"}}
+        return {"Name": "node-a", "Swarm": {"NodeID": "n1"}, "DockerRootDir": "/var/lib/docker"}
 
     async def disk_usage(self) -> Mapping[str, Any]:
         return {
@@ -169,6 +170,34 @@ async def test_disk_and_images(agent: httpx.AsyncClient) -> None:
     assert images[0]["tags"] == []
     assert images[0]["containers"] == 0
     assert images[1]["tags"] == ["nginx:alpine"]
+
+
+async def test_stats(agent: httpx.AsyncClient, host: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    proc = host / "proc"
+    proc.mkdir()
+    (proc / "stat").write_text("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 100 0 50 800 50 0 0 0 0 0\n")
+    (proc / "meminfo").write_text("MemTotal: 1000 kB\nMemAvailable: 250 kB\n")
+    (proc / "loadavg").write_text("1.00 0.50 0.25 1/100 1\n")
+    (proc / "uptime").write_text("42.0 0\n")
+    mountinfo = host.parent / "mountinfo"
+    mountinfo.write_text(
+        f"1 0 8:1 / {host} rw - ext4 /dev/sda1 rw\n2 1 0:5 / {host}/run rw - tmpfs tmpfs rw\n"
+    )
+    monkeypatch.setattr(agent_app, "CPU_SAMPLE", 0)
+    monkeypatch.setattr(agent_app, "MOUNTINFO", mountinfo)
+    stats = (await agent.get("/stats")).json()
+    assert stats["cpus"] == 1
+    assert stats["cpu_percent"] == 0.0
+    assert stats["load"] == [1.0, 0.5, 0.25]
+    assert stats["memory"]["used"] == 750 * 1024
+    assert stats["uptime"] == 42.0
+    [fs] = stats["filesystems"]
+    assert fs["path"] == "/"
+    assert fs["type"] == "ext4"
+    assert fs["docker"] is True
+    # The next call averages over the time since this one.
+    (proc / "stat").write_text("cpu  400 0 50 800 50 0 0 0 0 0\ncpu0 400 0 50 800 50 0 0 0 0 0\n")
+    assert (await agent.get("/stats")).json()["cpu_percent"] == 100.0
 
 
 async def test_volumes(agent: httpx.AsyncClient) -> None:

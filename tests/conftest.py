@@ -105,7 +105,7 @@ async def clean_db() -> AsyncIterator[str]:
                 text(
                     "TRUNCATE users, sessions, repositories, stacks, revisions, deployments,"
                     " deployment_events, groups, oidc_providers, audit_log, registries,"
-                    " notification_channels, endpoints CASCADE"
+                    " notification_channels, endpoints, disk_alerts CASCADE"
                 )
             )
         yield TEST_DATABASE_URL

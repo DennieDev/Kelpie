@@ -35,6 +35,7 @@ from swarmer.events import EventHub
 from swarmer.events import install as install_events
 from swarmer.git import Identity
 from swarmer.jobs import Jobs
+from swarmer.metrics import Metrics
 from swarmer.models import Outcome
 from swarmer.monitor import Monitor, update_event
 from swarmer.notifications import Notifier
@@ -56,6 +57,7 @@ from swarmer.server.api import (
 from swarmer.server.api import containers as containers_api
 from swarmer.server.api import endpoints as endpoints_api
 from swarmer.server.api import live as live_api
+from swarmer.server.api import metrics as metrics_api
 from swarmer.server.api import notifications as notifications_api
 from swarmer.server.api import registries as registries_api
 from swarmer.server.api import restart as restart_api
@@ -236,6 +238,13 @@ def create_app(
             targets=targets,
             edge=edge,
         )
+        app.state.metrics = Metrics(
+            maker,
+            notifier,
+            agents=lambda: app.state.agents,
+            edge=edge,
+            disk_alert_percent=settings.disk_alert_percent,
+        )
         app.state.jobs = (
             Jobs(
                 engine,
@@ -245,6 +254,7 @@ def create_app(
                 app.state.updates,
                 settings.update_interval,
                 monitor=monitor,
+                metrics=app.state.metrics,
                 drift_interval=settings.drift_interval,
                 retention=Retention(
                     settings.deployment_retention,
@@ -309,6 +319,7 @@ def create_app(
     app.include_router(agents_api.ws_router)
     app.include_router(live_api.ws_router)
     app.include_router(adopt_api.router)
+    app.include_router(metrics_api.router)
     app.include_router(containers_api.router)
     app.include_router(containers_api.ws_router)
 

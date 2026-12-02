@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, Float, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from swarmer.db import Base
@@ -26,6 +26,8 @@ class EventType(StrEnum):
     NODE_DOWN = "node.down"
     AGENT_UNREACHABLE = "agent.unreachable"
     ENDPOINT_DOWN = "endpoint.disconnected"
+    DISK_FULL = "disk.full"
+    DISK_RECOVERED = "disk.recovered"
     FORGE_TOKEN = "forge_token.expiring"  # noqa: S105
 
 
@@ -67,3 +69,17 @@ class NotificationSubscription(Base):
     stack_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stacks.id", ondelete="CASCADE"))
 
     channel: Mapped[NotificationChannel] = relationship(back_populates="subscriptions")
+
+
+class DiskAlert(Base):
+    """A filesystem announced as nearly full, until it drops back below the threshold."""
+
+    __tablename__ = "disk_alerts"
+    __table_args__ = (UniqueConstraint("host", "path"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # A Swarm node ID, or "endpoint:<id>" for an edge endpoint.
+    host: Mapped[str] = mapped_column(String(200))
+    path: Mapped[str] = mapped_column(Text)
+    percent: Mapped[float] = mapped_column(Float)
+    raised_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

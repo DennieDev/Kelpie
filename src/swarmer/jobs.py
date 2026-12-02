@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from swarmer.auth.sessions import delete_expired_sessions
 from swarmer.deploy.pipeline import Pipeline
 from swarmer.locks import try_lock
+from swarmer.metrics import INTERVAL as METRICS_TICK
+from swarmer.metrics import Metrics
 from swarmer.models import Deployment, DeploymentStatus, Repository, Revision, Stack
 from swarmer.monitor import Monitor
 from swarmer.retention import Retention, prune
@@ -40,6 +42,7 @@ class Jobs:
         updates: UpdateChecker | None = None,
         update_interval: timedelta = timedelta(hours=6),
         monitor: Monitor | None = None,
+        metrics: Metrics | None = None,
         drift_interval: timedelta = timedelta(minutes=5),
         retention: Retention | None = None,
         token_check: Callable[[], Awaitable[None]] | None = None,
@@ -48,6 +51,7 @@ class Jobs:
         # Runs with the hourly housekeeping; it checks each forge token at most once a day.
         self.token_check = token_check
         self.monitor = monitor
+        self.metrics = metrics
         self.drift_interval = drift_interval
         self.updates = updates
         self.update_interval = update_interval
@@ -86,6 +90,13 @@ class Jobs:
                     name="health",
                 ),
             ]
+        if self.metrics is not None:
+            self._tasks.append(
+                asyncio.create_task(
+                    self._loop(self.metrics.collect, METRICS_TICK, asyncio.Event()),
+                    name="metrics",
+                )
+            )
         if self.updates is not None:
             self._tasks.append(
                 asyncio.create_task(

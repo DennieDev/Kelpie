@@ -5,14 +5,17 @@
 	import Crumbs from '#lib/components/Crumbs.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import UsagePanel from '#lib/components/UsagePanel.svelte';
 	import { agentsMissing, bytes } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
-	import type { DiskUsage, Node, NodeImage, NodeVolume, VolumeFiles } from '#lib/types.ts';
+	import type { DiskUsage, Metrics, Node, NodeImage, NodeVolume, VolumeFiles } from '#lib/types.ts';
 
 	const id = $derived(page.params.id ?? '');
 	const nodes = poll<Node[]>(() => '/nodes', 30_000);
 	const node = $derived(nodes.data?.find((n) => n.id === id));
 
+	const metrics = poll<Metrics>(() => '/metrics', 30_000);
+	const host = $derived(metrics.data?.hosts.find((h) => h.node_id === id && !h.endpoint_id));
 	const disk = poll<DiskUsage>(() => `/nodes/${id}/disk`, 60_000);
 	const images = poll<NodeImage[]>(() => `/nodes/${id}/images`, 60_000);
 	const volumes = poll<NodeVolume[]>(() => `/nodes/${id}/volumes`, 60_000);
@@ -41,8 +44,6 @@
 		parts.pop();
 		return `/${parts.join('/')}`;
 	}
-
-	const percent = (used: number, total: number) => (total ? Math.round((used / total) * 100) : 0);
 </script>
 
 <Crumbs items={[{ href: '/nodes', label: 'Nodes' }]} />
@@ -71,22 +72,23 @@
 
 {#if agentsMissing(disk.error)}
 	<p class="panel muted">
-		Disk usage, volumes, and images come from the Swarmer agent on this node. {disk.error}
+		Usage, volumes, and images come from the Swarmer agent on this node. {disk.error}
 	</p>
 {:else}
-	<h2>Disk</h2>
+	<h2>Usage</h2>
+	{#if host && metrics.data}
+		<UsagePanel {host} interval={metrics.data.interval} threshold={metrics.data.disk_alert_percent} />
+	{:else}
+		<Status loading={metrics.loading && !metrics.data} error={metrics.error} />
+		{#if metrics.data}<p class="panel muted">Waiting for the first figures from the agent.</p>{/if}
+	{/if}
+
+	<h2>Docker storage</h2>
 	<Status loading={disk.loading && !disk.data} error={disk.error} />
 	{#if disk.data}
 		{@const d = disk.data}
 		<div class="panel">
 			<dl class="kv">
-				{#if d.filesystem}
-					<dt>Host filesystem</dt>
-					<dd>
-						{bytes(d.filesystem.used)} used of {bytes(d.filesystem.total)}
-						({percent(d.filesystem.used, d.filesystem.total)}%) · {bytes(d.filesystem.free)} free
-					</dd>
-				{/if}
 				<dt>Images</dt>
 				<dd>{d.images.count} · {bytes(d.images.size)}</dd>
 				<dt>Containers</dt>

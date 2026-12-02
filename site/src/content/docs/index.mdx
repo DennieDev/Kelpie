@@ -55,8 +55,8 @@ between releases, and read the release notes before upgrading.
 		open a pull request, or just tell you.
 	</Card>
 	<Card title="Logs and terminals on every node" icon="seti:shell">
-		An agent on each node gives container logs, terminals, volume browsing, and disk and image
-		usage, for the whole cluster, from one place.
+		An agent on each node gives container logs, terminals, volume browsing, CPU, memory, and disk
+		usage, and an alert before a disk fills up, for the whole cluster, from one place.
 	</Card>
 </CardGrid>
 
@@ -72,7 +72,8 @@ between releases, and read the release notes before upgrading.
 		{ name: 'stack', label: 'Stack', alt: 'A stack: what runs, what is newer in git, and every service with its tasks.' },
 		{ name: 'deploy', label: 'Deploy', alt: 'A deploy in progress, stage by stage, while the rollout converges.' },
 		{ name: 'conflict', label: 'Conflict', alt: 'Git moved while you were editing: review the change, then fix up your version.' },
-		{ name: 'overview', label: 'Overview', alt: 'The overview: drift, pending image updates, and services below their desired state.' },
+		{ name: 'overview', label: 'Overview', alt: 'The overview: drift, pending image updates, a disk that is almost full, and services below their desired state.' },
+		{ name: 'node', label: 'Node', alt: "A node's CPU, memory, and disk usage over the last hour, and its filesystems." },
 		{ name: 'editor', label: 'Editor', alt: "Editing a stack's files. Saving makes a commit or opens a pull request." },
 	]}
 />
@@ -84,6 +85,7 @@ between releases, and read the release notes before upgrading.
 - Deploy modes per stack: deploy on every change, wait for approval, or only when asked.
 - OpenID Connect login, group-based roles per stack, API tokens, and an audit log.
 - Drift detection when someone changes a service by hand.
+- CPU, memory, and disk usage per node, with an alert before a disk fills up.
 - Notifications to webhooks, Slack, and email.
 
 ## Running it

@@ -15,6 +15,7 @@ from swarmer.models.access import (
 )
 from swarmer.models.notification import (
     ChannelKind,
+    DiskAlert,
     EventType,
     NotificationChannel,
     NotificationSubscription,
@@ -44,6 +45,7 @@ __all__ = [
     "Deployment",
     "DeploymentEvent",
     "DeploymentStatus",
+    "DiskAlert",
     "EditMode",
     "Endpoint",
     "EventType",
