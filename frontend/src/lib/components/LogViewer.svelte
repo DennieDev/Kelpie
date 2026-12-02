@@ -7,10 +7,15 @@
 	// `source` is an API path such as /services/<id> or /tasks/<id>; logs live under it.
 	let { source }: { source: string } = $props();
 
-	const MAX_LINES = 5000;
+	// The server refuses more than this.
+	const MAX_LINES = 10_000;
+	// Output that never ends a line is shown in pieces of this size rather than buffered forever.
+	const MAX_PARTIAL = 64 * 1024;
 
 	let lines = $state<string[]>([]);
+	// How many lines to load and to keep while following.
 	let tail = $state(200);
+	let tailInput = $state(200);
 	let following = $state(false);
 	let error = $state<string | undefined>();
 	let pre: HTMLPreElement | undefined = $state();
@@ -54,7 +59,11 @@
 		socket.onmessage = (event: MessageEvent<string>) => {
 			const parts = (partial + event.data).split('\n');
 			partial = parts.pop() ?? '';
-			lines = [...lines, ...parts].slice(-MAX_LINES);
+			if (partial.length > MAX_PARTIAL) {
+				parts.push(partial);
+				partial = '';
+			}
+			lines = [...lines, ...parts].slice(-tail);
 			if (pinned) scrollToEnd();
 		};
 		socket.onclose = (event) => {
@@ -63,6 +72,14 @@
 				error = event.reason || `Log stream closed (${event.code}).`;
 			}
 		};
+	}
+
+	function setTail() {
+		const value = Math.round(Number(tailInput));
+		if (tailInput && Number.isFinite(value)) tail = Math.min(Math.max(value, 10), MAX_LINES);
+		tailInput = tail;
+		if (following) follow();
+		else load();
 	}
 
 	function stop() {
@@ -84,13 +101,10 @@
 </script>
 
 <div class="toolbar">
-	<label>
-		Lines
-		<select bind:value={tail} onchange={() => (following ? follow() : load())}>
-			{#each [100, 200, 1000, 5000] as n (n)}
-				<option value={n}>{n}</option>
-			{/each}
-		</select>
+	<label class="count">
+		Show
+		<input type="number" min="10" max={MAX_LINES} step="10" bind:value={tailInput} onchange={setTail} />
+		lines
 	</label>
 	<label class="switch">
 		<input
@@ -104,6 +118,9 @@
 	{#if !following}<button onclick={load}>Refresh</button>{/if}
 </div>
 {#if error}<p class={agentsMissing(error) ? 'muted' : 'error'}>{error}</p>{/if}
+{#if lines.length >= tail}
+	<p class="muted hint">Showing the newest {tail.toLocaleString('en-US')} lines. Raise the number to see further back.</p>
+{/if}
 <pre bind:this={pre} onscroll={onScroll}>{lines.join('\n') || 'No log output.'}</pre>
 
 <style>
@@ -113,9 +130,17 @@
 		align-items: center;
 		margin-bottom: 0.75rem;
 	}
-	select {
-		font: inherit;
-		margin-left: 0.3rem;
+	.count {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.count input {
+		width: 6.5rem;
+	}
+	.hint {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
 	}
 	pre {
 		background: #0c0d10;

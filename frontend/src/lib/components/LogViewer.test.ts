@@ -66,3 +66,37 @@ it('keeps the scroll position while reading back', async () => {
 	await tick();
 	expect(pre.scrollTop).toBe(100);
 });
+
+it('loads and keeps as many lines as asked for', async () => {
+	const { container } = render(LogViewer, { source: '/tasks/t1' });
+	await tick();
+	const input = screen.getByLabelText(/Show/) as HTMLInputElement;
+	await fireEvent.input(input, { target: { value: '20' } });
+	await fireEvent.change(input);
+	expect(FakeSocket.last.url).toContain('tail=20');
+
+	FakeSocket.last.receive(Array.from({ length: 25 }, (_, i) => `line ${i}`).join('\n') + '\n');
+	await tick();
+	const shown = container.querySelector('pre')!.textContent!.split('\n');
+	expect(shown).toHaveLength(20);
+	expect(shown[0]).toBe('line 5');
+	expect(screen.getByText(/Showing the newest 20 lines/)).toBeTruthy();
+});
+
+it('keeps the line count within what the server allows', async () => {
+	render(LogViewer, { source: '/tasks/t1' });
+	await tick();
+	const input = screen.getByLabelText(/Show/) as HTMLInputElement;
+	await fireEvent.input(input, { target: { value: '50000' } });
+	await fireEvent.change(input);
+	expect(input.value).toBe('10000');
+	expect(FakeSocket.last.url).toContain('tail=10000');
+});
+
+it('shows output without line breaks in pieces instead of buffering it', async () => {
+	const { container } = render(LogViewer, { source: '/tasks/t1' });
+	await tick();
+	FakeSocket.last.receive('x'.repeat(70 * 1024));
+	await tick();
+	expect(container.querySelector('pre')!.textContent!.length).toBe(70 * 1024);
+});
