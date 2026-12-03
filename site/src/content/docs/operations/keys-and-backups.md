@@ -37,9 +37,13 @@ Stop the server, restore, and start it again:
 ```sh
 docker service scale swarmer_server=0
 docker exec -i "$(docker ps -q -f name=swarmer_postgres)" \
-  pg_restore -U swarmer -d swarmer --clean --if-exists \
+  pg_restore -U swarmer -d postgres --clean --if-exists --create \
   < swarmer-2026-11-24.dump
 docker service scale swarmer_server=1
 ```
+
+`--create` drops the database and creates it again from the backup. Restoring into the existing
+database instead would leave behind tables that a newer version added, and the next upgrade
+would fail on them.
 
 A restored database needs the `SWARMER_SECRET_KEY` it was created with.
