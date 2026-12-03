@@ -18,7 +18,7 @@
 
 	const metrics = poll<Metrics>(() => '/metrics', 30_000);
 	const host = $derived(
-		metrics.data?.hosts.find((h) => h.node_id === id && h.endpoint === (endpoint ?? null))
+		metrics.data?.hosts.find((h) => h.node_id === id && (h.endpoint ?? null) === (endpoint ?? null))
 	);
 	const disk = poll<DiskUsage>(() => withEndpoint(`/nodes/${id}/disk`, endpoint), 60_000);
 	const images = poll<NodeImage[]>(() => withEndpoint(`/nodes/${id}/images`, endpoint), 60_000);

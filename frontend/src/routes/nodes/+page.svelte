@@ -13,7 +13,7 @@
 	const nodes = poll<Node[]>(() => withEndpoint('/nodes', endpoint));
 	const metrics = poll<Metrics>(() => '/metrics', 30_000);
 	const host = (id: string) =>
-		metrics.data?.hosts.find((h) => h.node_id === id && h.endpoint === (endpoint ?? null));
+		metrics.data?.hosts.find((h) => h.node_id === id && (h.endpoint ?? null) === (endpoint ?? null));
 	const threshold = $derived(metrics.data?.disk_alert_percent ?? 90);
 </script>
 

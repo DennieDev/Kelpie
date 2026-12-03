@@ -20,7 +20,7 @@
 
 	const stacks = poll<Stack[]>(() => '/stacks', 60_000);
 	const stackId = $derived(
-		stacks.data?.find((st) => st.name === service.data?.stack && st.endpoint === (endpoint ?? null))
+		stacks.data?.find((st) => st.name === service.data?.stack && (st.endpoint ?? null) === (endpoint ?? null))
 			?.id
 	);
 
