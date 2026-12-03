@@ -17,7 +17,7 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidSta
 
 from swarmer import __version__
 from swarmer.agent.app import create_app
-from swarmer.agents.pool import NODE_ID, AgentPool, AgentUnavailable
+from swarmer.agents.pool import AGENT_KEEP_ALIVE, NODE_ID, AgentPool, AgentUnavailable
 from swarmer.config import Settings
 from swarmer.edge.keys import EdgeKey
 from swarmer.edge.mux import NODE_TARGET, Mux, Stream, pipe
@@ -133,7 +133,14 @@ async def run_edge_agent(settings: Settings) -> None:
     with tempfile.TemporaryDirectory(prefix="swarmer-agent-") as tmp:
         socket = Path(tmp) / "agent.sock"
         app = create_app(settings.model_copy(update={"agent_token": SecretStr(token)}))
-        server = uvicorn.Server(uvicorn.Config(app, uds=str(socket), log_level=settings.log_level))
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                uds=str(socket),
+                log_level=settings.log_level,
+                timeout_keep_alive=AGENT_KEEP_ALIVE,
+            )
+        )
         serving = asyncio.create_task(server.serve())
         agent = asyncio.create_task(EdgeAgent(settings, key, socket, token, nodes).run())
         await asyncio.wait([serving, agent], return_when=asyncio.FIRST_COMPLETED)

@@ -15,10 +15,10 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 
 from swarmer.agent.app import create_app as create_agent_app
-from swarmer.agents.pool import AgentPool
+from swarmer.agents.pool import AGENT_KEEP_ALIVE, AgentPool
 from swarmer.deploy.preflight import preflight
 from swarmer.edge.agent import EdgeAgent
-from swarmer.edge.hub import EndpointOffline, Tunnel
+from swarmer.edge.hub import EndpointOffline, Tunnel, TunnelAgents
 from swarmer.edge.keys import EdgeKey, hash_secret, parse_token
 from swarmer.edge.mux import Mux, Stream, StreamReset
 from swarmer.models import StackType
@@ -471,3 +471,18 @@ async def test_cluster_pages_show_an_endpoint(world: World) -> None:
         agent.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await agent
+
+
+async def test_clients_drop_idle_agent_connections_before_the_agent_does(tmp_path: Path) -> None:
+    async def node_socket(node_id: str) -> Path:
+        return tmp_path / f"n-{node_id}.sock"
+
+    pool = AgentPool(make_settings())
+    tunnel = TunnelAgents(tmp_path / "agent.sock", "token", node_socket)
+    clients = [pool.http, tunnel._client(tmp_path / "agent.sock")]
+    try:
+        for client in clients:
+            assert client._transport._pool._keepalive_expiry < AGENT_KEEP_ALIVE  # type: ignore[attr-defined]
+    finally:
+        await pool.close()
+        await tunnel.close()

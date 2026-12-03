@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from swarmer import __version__
+from swarmer.agents.pool import AGENT_KEEP_ALIVE
 from swarmer.auth.passwords import WeakPassword
 from swarmer.auth.users import NotLocal, UserExists, create_admin, set_password
 from swarmer.config import get_settings
@@ -55,6 +56,7 @@ def _agent(args: argparse.Namespace) -> int:
         host=settings.host,
         port=args.port or settings.agent_port,
         log_level=settings.log_level,
+        timeout_keep_alive=AGENT_KEEP_ALIVE,
     )
     return 0
 

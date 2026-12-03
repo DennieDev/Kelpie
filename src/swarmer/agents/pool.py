@@ -20,6 +20,11 @@ log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 30.0
 TIMEOUT = 10.0
+# Agents close idle connections after this many seconds. Clients drop them a second earlier:
+# otherwise a request can go out on a connection the agent is just closing and fail with "Server
+# disconnected", and behind a tunnel that window grows by the network latency.
+AGENT_KEEP_ALIVE = 5
+LIMITS = httpx.Limits(keepalive_expiry=AGENT_KEEP_ALIVE - 1)
 NODE_ID = re.compile(r"^[a-z0-9]{1,64}$")
 
 
@@ -61,7 +66,7 @@ class AgentPool:
         self.static = [
             u.strip().rstrip("/") for u in (settings.agent_urls or "").split(",") if u.strip()
         ]
-        self.http = httpx.AsyncClient(timeout=TIMEOUT, headers=self._headers())
+        self.http = httpx.AsyncClient(timeout=TIMEOUT, limits=LIMITS, headers=self._headers())
         self._cache: list[Agent] = []
         self._cached_at = 0.0
         self._lock = asyncio.Lock()

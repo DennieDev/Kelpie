@@ -26,6 +26,7 @@ from websockets.asyncio.client import ClientConnection, unix_connect
 
 from swarmer.agents.pool import (
     CACHE_SECONDS,
+    LIMITS,
     NODE_ID,
     TIMEOUT,
     Agent,
@@ -103,7 +104,7 @@ class TunnelAgents:
         if (client := self._clients.get(socket)) is None:
             client = self._clients[socket] = httpx.AsyncClient(
                 base_url="http://agent",
-                transport=httpx.AsyncHTTPTransport(uds=str(socket)),
+                transport=httpx.AsyncHTTPTransport(uds=str(socket), limits=LIMITS),
                 timeout=TIMEOUT,
                 headers=self._headers(),
             )
@@ -150,8 +151,10 @@ class TunnelAgents:
                 raise AgentUnavailable(
                     f"Agent on {self.hostname or 'the endpoint'}: {exc}"
                 ) from exc
+            log.warning("%s %s on node %s through the tunnel: %r", method, path, node_id, exc)
             raise AgentUnavailable(
-                f"No agent answers on node {node_id}. Run agents on every node of the endpoint."
+                f"No agent answers on node {node_id} ({type(exc).__name__}: {exc}). "
+                "Run agents on every node of the endpoint."
             ) from exc
         if response.is_error:
             try:
