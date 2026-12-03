@@ -65,7 +65,8 @@ Then log in as `admin` with the password from `SWARMER_INITIAL_ADMIN_PASSWORD`, 
 ### Traefik
 
 The stack file has labels for Traefik's swarm provider (Traefik v3). Change the host in the
-router rule to your own. Traefik reaches Swarmer over the `traefik` network, which has to be an
+router rule to your own. Keep `traefik.swarm.lbswarm=true`: without it, Traefik routes to the new
+server before it is ready, and every upgrade answers 502 for a few seconds. Traefik reaches Swarmer over the `traefik` network, which has to be an
 attachable overlay:
 
 ```sh

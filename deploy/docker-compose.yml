@@ -32,6 +32,9 @@ services:
       labels:
         - traefik.enable=true
         - traefik.swarm.network=traefik
+        # Through Swarm's virtual IP, which only includes healthy tasks. Otherwise Traefik sends
+        # requests to the new server before it is ready, and upgrades answer 502 for a while.
+        - traefik.swarm.lbswarm=true
         - traefik.http.routers.swarmer.rule=Host(`swarmer.example.com`)
         - traefik.http.routers.swarmer.entrypoints=websecure
         - traefik.http.routers.swarmer.tls=true

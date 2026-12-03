@@ -92,6 +92,16 @@ def _labels(labels: Mapping[str, str] | None) -> dict[str, str]:
     return {k: v for k, v in sorted((labels or {}).items()) if not _own(k)}
 
 
+def _swarm_balanced(labels: dict[str, str]) -> dict[str, str]:
+    # Traefik otherwise routes to task IPs it polls for, and sends requests to the new task
+    # before it is healthy. Swarm's virtual IP only includes healthy tasks.
+    if labels.get("traefik.enable", "").lower() != "true" or any(
+        k in labels for k in ("traefik.swarm.lbswarm", "traefik.docker.lbswarm")
+    ):
+        return labels
+    return dict(sorted((labels | {"traefik.swarm.lbswarm": "true"}).items()))
+
+
 def duration(nanoseconds: int | None) -> str | None:
     """Docker's nanoseconds as a compose duration: 90_000_000_000 gives `1m30s`."""
     if not nanoseconds:
@@ -236,7 +246,7 @@ def swarm_compose(
 
     With `move_secrets`, secret-looking environment values are taken out (see
     `extract_secrets`). Services named in `start_first` (full names) get
-    `update_config.order: start-first`.
+    `update_config.order: start-first`, and, behind Traefik, Swarm's load balancer.
     """
     start_first = set(start_first)
     notes: list[str] = []
@@ -393,6 +403,7 @@ def swarm_compose(
         deploy["update_config"] = _update_config(spec.get("UpdateConfig"))
         if spec.get("Name") in start_first:
             deploy["update_config"] = (deploy["update_config"] or {}) | {"order": "start-first"}
+            deploy["labels"] = _swarm_balanced(deploy["labels"])
         deploy["rollback_config"] = _update_config(spec.get("RollbackConfig"))
         svc["deploy"] = deploy
 

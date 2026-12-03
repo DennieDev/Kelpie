@@ -391,6 +391,17 @@ def test_secrets_move_out_of_the_compose_file() -> None:
     assert "deploy" not in services["worker"]
 
 
+def test_own_server_behind_traefik_uses_the_swarm_load_balancer() -> None:
+    server = _service("server", [])
+    server["Spec"]["Labels"] |= {"traefik.enable": "true"}
+    worker = _service("worker", [])
+    worker["Spec"]["Labels"] |= {"traefik.enable": "true"}
+    generated = swarm_compose("app", [server, worker], [], start_first=["app_server"])
+    services = yaml.safe_load(generated.compose)["services"]
+    assert services["server"]["deploy"]["labels"]["traefik.swarm.lbswarm"] == "true"
+    assert "traefik.swarm.lbswarm" not in services["worker"]["deploy"]["labels"]
+
+
 def test_secrets_stay_without_an_age_key() -> None:
     generated = swarm_compose("app", [_service("server", ["SECRET_KEY=x"])], [])
     assert generated.secrets == {}

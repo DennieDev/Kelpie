@@ -12,7 +12,8 @@ Deployed without Swarmer, add `swarmer` to the repository:
   services keep exactly the same environment and the first deploy changes nothing.
 - The server is set to `update_config.order: start-first`: Swarm starts the new server and only
   stops the old one when the new one is healthy. A deployment that was converging when the old
-  server stopped is finished by the new one.
+  server stopped is finished by the new one. Behind Traefik, the server also gets
+  `traefik.swarm.lbswarm: "true"`, so requests only reach it once it is healthy.
 - The stack starts with `deploy: manual`, which is also the safer choice to keep. Every deploy
   of this stack restarts Swarmer.
 
