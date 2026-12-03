@@ -14,8 +14,9 @@ docker stack deploy -c docker-compose.yml swarmer
 ```
 
 This updates the server and every agent together; keep them on the same version. The server
-applies database migrations when it starts, so expect a few seconds of downtime. Edge agents on
-other hosts run their own container: start it again with the new image tag.
+applies database migrations when it starts. With the example stack file the old server keeps
+answering until the new one is healthy, so there is little or no downtime. Edge agents on other
+hosts run their own container: start it again with the new image tag.
 
 Migrations only go forward. To go back to an older version, restore the backup taken before the
 upgrade.

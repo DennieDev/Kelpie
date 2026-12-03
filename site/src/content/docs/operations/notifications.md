@@ -4,7 +4,8 @@ description: Send deploy results, approvals, updates, drift, and outages to webh
 ---
 
 Under Notifications, add channels and pick the events each one gets. Events about a stack can be
-limited to one stack; the others are cluster-wide and always go to every channel that picked them. A test message can be sent from the same page, which also shows each channel's last
+limited to one stack; the others are cluster-wide and always go to every channel that picked
+them. A test message can be sent from the same page, which also shows each channel's last
 delivery and error.
 
 ## Events

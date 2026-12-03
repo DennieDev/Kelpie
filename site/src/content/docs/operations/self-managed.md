@@ -3,8 +3,8 @@ title: Managing Swarmer with Swarmer
 description: Keep Swarmer's own stack in git and deploy it from Swarmer.
 ---
 
-Once a repository is added, Swarmer can manage its own stack like any other. Under Stacks,
-Deployed without Swarmer, add `swarmer` to the repository:
+Once a repository is added, Swarmer can manage its own stack like any other. On the Stacks page,
+follow **Add them to git** and add `swarmer` to the repository:
 
 - Values that look like passwords, keys, or tokens (the secret key, the age key, the database
   password and URL) go to the stack's `secrets.env`, encrypted with the age keys in the
