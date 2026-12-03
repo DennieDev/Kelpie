@@ -2,6 +2,7 @@
 import pytest
 
 from swarmer.sops import (
+    Sops,
     SopsError,
     age_recipient,
     bech32_decode,
@@ -11,6 +12,7 @@ from swarmer.sops import (
     recipients_for,
     serialize,
 )
+from tests.conftest import SOPS_BINARY
 
 # From the age specification's test vectors.
 KNOWN_KEY = "AGE-SECRET-KEY-1GFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPQ4EGAEX"
@@ -63,3 +65,14 @@ def test_dotenv_serialization() -> None:
         serialize({"A": "two\nlines"})
     with pytest.raises(SopsError, match="variable name"):
         serialize({"bad-key": "x"})
+
+
+@pytest.mark.sops
+async def test_file_for_other_keys_names_swarmers_key() -> None:
+    key, other = generate_age_key(), generate_age_key()
+    encrypted = await Sops(SOPS_BINARY or "sops", other).encrypt(
+        {"TOKEN": "x"}, [age_recipient(other)]
+    )
+    with pytest.raises(SopsError, match="isn't encrypted for Swarmer's key") as caught:
+        await Sops(SOPS_BINARY or "sops", key).decrypt(encrypted)
+    assert age_recipient(key) in str(caught.value)

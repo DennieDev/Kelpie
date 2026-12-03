@@ -180,7 +180,14 @@ class Sops:
             except CommandTimeout as exc:
                 raise SopsError(str(exc)) from exc
         if not result.ok:
-            raise SopsError(result.summary().replace(self.age_key, "***"))
+            summary = result.summary()
+            if "Failed to get the data key" in summary:
+                raise SopsError(
+                    f"{SECRETS_FILE} isn't encrypted for Swarmer's key ({self.recipient}). Add the "
+                    f"key to .sops.yaml, then run `sops updatekeys {SECRETS_FILE}` with a key that "
+                    "can read the file."
+                )
+            raise SopsError(summary.replace(self.age_key, "***"))
         return result.stdout.encode()
 
     async def decrypt(self, encrypted: bytes) -> dict[str, str]:
