@@ -320,7 +320,7 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
         except aiodocker.DockerError as exc:
             await websocket.close(code=1011, reason=exc.message[:120])
             return
-        with contextlib.suppress(RuntimeError):
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.close()
 
     @app.websocket("/containers/{container_id}/exec")
@@ -357,7 +357,7 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
                     asyncio.CancelledError, WebSocketDisconnect, ValueError, KeyError
                 ):
                     await task
-        with contextlib.suppress(RuntimeError):
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.close()
 
     return app

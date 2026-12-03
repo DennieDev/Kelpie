@@ -6,7 +6,17 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, WebSocket, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
@@ -182,7 +192,7 @@ async def bridge(browser: WebSocket, agent: ClientConnection) -> None:
 
     code = agent.close_code or 1000
     reason = agent.close_reason or ""
-    with contextlib.suppress(RuntimeError):
+    with contextlib.suppress(RuntimeError, WebSocketDisconnect):
         await browser.close(
             code=code if code in (1000, 1011) or code >= 4000 else 1011, reason=reason
         )
@@ -254,7 +264,7 @@ async def _proxy_task_socket(
     except (AgentUnavailable, OSError, InvalidHandshake, InvalidStatus) as exc:
         log.warning("Agent connection for task %s failed: %s", task_id, exc)
         await audit(Outcome.FAILED, error=str(exc)[:500])
-        with contextlib.suppress(RuntimeError):
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.close(code=1011, reason=str(exc)[:120])
 
 

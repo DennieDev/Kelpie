@@ -11,7 +11,17 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, WebSocket, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -716,7 +726,7 @@ async def _proxy(
     except (AgentUnavailable, OSError, InvalidHandshake, InvalidStatus) as exc:
         log.warning("Agent connection for container %s failed: %s", ref, exc)
         await audit(Outcome.FAILED, error=str(exc)[:500])
-        with contextlib.suppress(RuntimeError):
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.close(code=1011, reason=str(exc)[:120])
 
 

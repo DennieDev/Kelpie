@@ -172,5 +172,5 @@ async def follow_service_logs(
     except DockerUnavailable:
         await websocket.close(code=1011, reason="Docker is unavailable.")
         return
-    with contextlib.suppress(RuntimeError):
+    with contextlib.suppress(RuntimeError, WebSocketDisconnect):
         await websocket.close()

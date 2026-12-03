@@ -15,6 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 from swarmer.auth.passwords import hash_password
 from swarmer.migrate import upgrade
 from swarmer.models import AuditEntry, Role, RoleBinding, User
+from swarmer.server.api.agents import bridge
 from swarmer.server.app import create_app
 from tests.conftest import TEST_DATABASE_URL, as_admin, client_for, make_settings
 from tests.fakes import FakeAgents, FakeReader
@@ -256,3 +257,28 @@ def test_api_tokens_cannot_open_terminals(ws_client: tuple[TestClient, FakeAgent
     assert exc.value.code == 1008
     assert len(agents.socket_paths) == 1
     assert asyncio.run(_terminal_audit(TEST_DATABASE_URL)) == [("admin", "denied", "task1")]
+
+
+class GoneBrowser:
+    """A browser socket whose client already disconnected."""
+
+    async def receive(self) -> dict[str, object]:
+        return {"type": "websocket.disconnect", "code": 1001}
+
+    async def close(self, code: int = 1000, reason: str = "") -> None:
+        raise WebSocketDisconnect(code=1006)
+
+
+class FinishedAgent:
+    close_code = 1000
+    close_reason = ""
+
+    def __aiter__(self) -> "FinishedAgent":
+        return self
+
+    async def __anext__(self) -> str:
+        raise StopAsyncIteration
+
+
+async def test_bridge_tolerates_a_browser_that_already_left() -> None:
+    await bridge(GoneBrowser(), FinishedAgent())  # type: ignore[arg-type]
