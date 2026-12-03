@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Sends events to webhook, Slack, and email channels."""
+"""Sends events to webhook, Slack, Discord, and email channels."""
 
 import asyncio
 import hashlib
@@ -29,6 +29,10 @@ from swarmer.models import (
 )
 
 log = logging.getLogger(__name__)
+
+
+# Discord rejects messages longer than this.
+DISCORD_LIMIT = 2000
 
 
 class DeliveryError(Exception):
@@ -128,6 +132,8 @@ class Notifier:
             raise DeliveryError("The channel has no URL.")
         if channel.kind == ChannelKind.SLACK:
             await self._slack(url, event)
+        elif channel.kind == ChannelKind.DISCORD:
+            await self._discord(url, event)
         else:
             await self._webhook(url, secret, event)
 
@@ -166,6 +172,13 @@ class Notifier:
         title = f"<{link}|{event.title}>" if link and link.startswith("http") else event.title
         text = f"*{title}*" + (f"\n{event.text}" if event.text else "")
         await self._post(url, json.dumps({"text": text}).encode(), {})
+
+    async def _discord(self, url: str, event: Event) -> None:
+        link = self._link(event)
+        title = f"[{event.title}](<{link}>)" if link and link.startswith("http") else event.title
+        text = f"**{title}**" + (f"\n{event.text}" if event.text else "")
+        body = {"content": text[:DISCORD_LIMIT], "allowed_mentions": {"parse": []}}
+        await self._post(url, json.dumps(body).encode(), {})
 
     async def _email(self, channel: NotificationChannel, event: Event) -> None:
         settings = self.settings

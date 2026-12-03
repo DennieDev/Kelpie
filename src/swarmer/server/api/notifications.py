@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from swarmer.crypto import Cipher, MissingSecretKey
 from swarmer.models import (
+    STACK_EVENTS,
     ChannelKind,
     EventType,
     NotificationChannel,
@@ -38,6 +39,8 @@ class SubscriptionIn(BaseModel):
     def _known(self) -> Self:
         if self.event != ALL_EVENTS and self.event not in {e.value for e in EventType}:
             raise ValueError(f"Unknown event {self.event!r}.")
+        if self.stack_id and self.event != ALL_EVENTS and self.event not in STACK_EVENTS:
+            raise ValueError(f"{self.event} has no stack; subscribe to it for all stacks.")
         return self
 
 
@@ -59,7 +62,7 @@ class ChannelIn(BaseModel):
         if self.kind == ChannelKind.EMAIL and not (self.recipients or "").strip():
             raise ValueError("Email channels need recipients.")
         if self.kind != ChannelKind.EMAIL and not self.url:
-            raise ValueError("Webhook and Slack channels need a URL.")
+            raise ValueError("Webhook, Slack, and Discord channels need a URL.")
         return self
 
 

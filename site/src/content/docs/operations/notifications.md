@@ -1,10 +1,10 @@
 ---
 title: Notifications
-description: Send deploy results, approvals, updates, drift, and outages to webhooks, Slack, or email.
+description: Send deploy results, approvals, updates, drift, and outages to webhooks, Slack, Discord, or email.
 ---
 
-Under Notifications, add channels and pick the events each one gets, for all stacks or for single
-stacks. A test message can be sent from the same page, which also shows each channel's last
+Under Notifications, add channels and pick the events each one gets. Events about a stack can be
+limited to one stack; the others are cluster-wide and always go to every channel that picked them. A test message can be sent from the same page, which also shows each channel's last
 delivery and error.
 
 ## Events
@@ -46,6 +46,11 @@ stored encrypted, since URLs often carry a token.
 ## Slack
 
 Create an incoming webhook in Slack and add its URL as a Slack channel.
+
+## Discord
+
+In the Discord channel's settings, under Integrations, create a webhook and add its URL as a
+Discord channel. Messages never ping anyone.
 
 ## Email
 

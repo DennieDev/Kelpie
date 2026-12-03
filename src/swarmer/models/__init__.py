@@ -14,6 +14,7 @@ from swarmer.models.access import (
     RoleBinding,
 )
 from swarmer.models.notification import (
+    STACK_EVENTS,
     ChannelKind,
     DiskAlert,
     EventType,
@@ -37,6 +38,7 @@ from swarmer.models.stack import (
 from swarmer.models.user import ApiToken, Session, User
 
 __all__ = [
+    "STACK_EVENTS",
     "ApiToken",
     "AuditEntry",
     "Base",

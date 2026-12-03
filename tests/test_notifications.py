@@ -36,6 +36,7 @@ pytestmark = pytest.mark.postgres
 PASSWORD = "correct horse battery"
 HOOK = "https://hooks.example.com/swarmer"
 SLACK = "https://hooks.slack.com/services/T0/B0/xyz"
+DISCORD = "https://discord.com/api/webhooks/1/abc"
 
 
 class Endpoints:
@@ -146,6 +147,18 @@ async def test_subscriptions_filter_by_event_and_stack(env: Env) -> None:
     assert body["text"].startswith("*<https://swarmer.example.com/deployments/1|Deploying")
 
 
+async def test_discord(env: Env) -> None:
+    await env.channel(name="chat", kind="discord", url=DISCORD, subscriptions=[{"event": "*"}])
+    env.notifier.emit(event())
+    await env.notifier.drain()
+
+    [body] = env.endpoints.bodies(DISCORD)
+    assert body["content"] == (
+        "**[Deploying shop failed](<https://swarmer.example.com/deployments/1>)**\nboom"
+    )
+    assert body["allowed_mentions"] == {"parse": []}
+
+
 async def test_failures_are_recorded(env: Env) -> None:
     channel = await env.channel(
         name="ops", kind="webhook", url=HOOK, subscriptions=[{"event": "*"}]
@@ -178,6 +191,17 @@ async def test_channel_validation(env: Env) -> None:
         json={"name": "x", "kind": "slack", "url": SLACK, "subscriptions": [{"event": "nope"}]},
     )
     assert unknown.status_code == 422
+    disk_on_a_stack = await env.api.post(
+        "/api/notification-channels",
+        json={
+            "name": "x",
+            "kind": "slack",
+            "url": SLACK,
+            "subscriptions": [{"event": "disk.full", "stack_id": env.stack_id}],
+        },
+    )
+    assert disk_on_a_stack.status_code == 422
+    assert "has no stack" in disk_on_a_stack.text
     events = (await env.api.get("/api/notification-channels/events")).json()
     assert "drift.detected" in events
 

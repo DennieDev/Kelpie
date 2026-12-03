@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { api, errorMessage } from '#lib/api.ts';
+	import Badge from '#lib/components/Badge.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
@@ -9,15 +11,17 @@
 	const channels = poll<NotificationChannel[]>(() => '/notification-channels', 30_000);
 	const stacks = poll<Stack[]>(() => '/stacks', 60_000, { topics: ['stacks'] });
 
-	const events: { value: string; label: string }[] = [
-		{ value: '*', label: 'Everything' },
+	// Stack events can be limited to one stack; cluster events have no stack.
+	const stackEvents: { value: string; label: string }[] = [
 		{ value: 'deploy.failed', label: 'Deploy failed' },
 		{ value: 'deploy.succeeded', label: 'Deploy succeeded' },
 		{ value: 'deploy.awaiting_approval', label: 'Waiting for approval' },
 		{ value: 'drift.detected', label: 'Drift detected' },
 		{ value: 'update.available', label: 'Image update available' },
 		{ value: 'update.committed', label: 'Image update committed' },
-		{ value: 'update.pr_opened', label: 'Image update PR opened' },
+		{ value: 'update.pr_opened', label: 'Image update PR opened' }
+	];
+	const clusterEvents: { value: string; label: string }[] = [
 		{ value: 'node.down', label: 'Node down' },
 		{ value: 'agent.unreachable', label: 'Agent unreachable' },
 		{ value: 'endpoint.disconnected', label: 'Endpoint disconnected' },
@@ -25,7 +29,17 @@
 		{ value: 'disk.recovered', label: 'Disk no longer almost full' },
 		{ value: 'forge_token.expiring', label: 'Forge token expires or stopped working' }
 	];
-	const labels = Object.fromEntries(events.map((e) => [e.value, e.label]));
+	const labels: Record<string, string> = Object.fromEntries(
+		[{ value: '*', label: 'Everything' }, ...stackEvents, ...clusterEvents].map((e) => [e.value, e.label])
+	);
+	const scoped = (event: string) => event === '*' || stackEvents.some((e) => e.value === event);
+
+	const kinds: Record<NotificationChannel['kind'], { label: string; placeholder: string }> = {
+		slack: { label: 'Slack', placeholder: 'https://hooks.slack.com/services/…' },
+		discord: { label: 'Discord', placeholder: 'https://discord.com/api/webhooks/…' },
+		webhook: { label: 'Webhook', placeholder: 'https://example.com/hooks/swarmer' },
+		email: { label: 'Email', placeholder: '' }
+	};
 
 	interface Form {
 		name: string;
@@ -78,13 +92,18 @@
 		error = undefined;
 	}
 
+	function setEvent(s: NotificationSubscription, event: string) {
+		s.event = event;
+		if (!scoped(event)) s.stack_id = null;
+	}
+
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		busy = true;
 		error = undefined;
 		const subscriptions = form.subscriptions.map((s) => ({
 			event: s.event,
-			stack_id: s.stack_id || null
+			stack_id: (scoped(s.event) && s.stack_id) || null
 		}));
 		try {
 			if (editing) {
@@ -127,111 +146,115 @@
 	async function test(c: NotificationChannel) {
 		tests[c.id] = await api.post(`/notification-channels/${c.id}/test`);
 	}
-
-	function describe(s: NotificationSubscription): string {
-		return `${labels[s.event] ?? s.event} ${s.stack_name ? `on ${s.stack_name}` : ''}`.trim();
-	}
 </script>
 
-<h1>Notifications</h1>
-<p class="muted">
-	Send events to a webhook, a Slack incoming webhook, or email (set the
-	<code>SWARMER_SMTP_*</code> variables first). Each channel picks the events it wants, for all
-	stacks or for one.
-</p>
-
-<Status loading={channels.loading && !channels.data} error={channels.error} />
-
-{#each channels.data ?? [] as c (c.id)}
-	<div class="panel channel">
-		<div class="head">
-			<strong>{c.name}</strong>
-			<span class="muted">{c.kind}{c.enabled ? '' : ', disabled'}</span>
-			<span class="spacer"></span>
-			<button class="link" onclick={() => test(c)}>send test</button>
-			<button class="link" onclick={() => startEdit(c)}>edit</button>
-			<button class="link" onclick={() => remove(c)}>delete</button>
-		</div>
-		<p>
-			{#each c.subscriptions as s (s.event + s.stack_id)}<span class="chip">{describe(s)}</span>{:else}
-				<span class="muted">Subscribed to nothing.</span>
-			{/each}
+<div class="intro">
+	<div>
+		<h1>Notifications</h1>
+		<p class="muted">
+			Send events to Slack, Discord, a webhook, or email (set the <code>SWARMER_SMTP_*</code>
+			variables first). Events about a stack can be limited to one stack; node, disk, and endpoint
+			events are cluster-wide.
 		</p>
-		<p class="muted small">
-			{#if c.kind === 'email'}To {c.recipients}.{/if}
-			Last sent {ago(c.last_sent_at)}.
-			{#if c.last_error}<span class="error">Last error: {c.last_error}</span>{/if}
-		</p>
-		{#if tests[c.id]}
-			{#if tests[c.id].ok}<p class="ok">Test message sent.</p>
-			{:else}<p class="error">{tests[c.id].error}</p>{/if}
-		{/if}
 	</div>
-{:else}
-	{#if channels.data}<p class="muted">No channels yet.</p>{/if}
-{/each}
+	{#if editing === null}
+		<button onclick={startAdd}><Icon name="plus" size={14} />Add channel</button>
+	{/if}
+</div>
 
-{#if editing === null}
-	<p><button onclick={startAdd}>Add channel</button></p>
-{:else}
-	<h2>{editing ? `Edit ${existing?.name}` : 'New channel'}</h2>
-	<form class="panel" onsubmit={save}>
-		<div class="grid">
-			<label>Name <input bind:value={form.name} required maxlength="100" /></label>
+{#if editing !== null}
+	<form class="panel editor" onsubmit={save}>
+		<h2>{editing ? `Edit ${existing?.name}` : 'New channel'}</h2>
+		<div class="fields">
 			<label>
 				Kind
 				<select bind:value={form.kind} disabled={!!editing}>
-					<option value="slack">Slack (incoming webhook)</option>
-					<option value="webhook">Webhook (JSON POST)</option>
-					<option value="email">Email</option>
+					{#each Object.entries(kinds) as [value, k] (value)}<option {value}>{k.label}</option>{/each}
 				</select>
 			</label>
+			<label>
+				Name
+				<input bind:value={form.name} required maxlength="100" placeholder="ops" />
+			</label>
 			{#if form.kind === 'email'}
-				<label>
-					Recipients (comma-separated)
+				<label class="wide">
+					Recipients <span class="muted">(comma-separated)</span>
 					<input bind:value={form.recipients} required placeholder="ops@example.com" />
 				</label>
 			{:else}
-				<label>
-					URL {existing?.has_url ? '(empty = keep the current one)' : ''}
+				<label class="wide">
+					<span>
+						Webhook URL
+						{#if existing?.has_url}<span class="muted">(leave empty to keep it)</span>{/if}
+					</span>
 					<input
 						bind:value={form.url}
 						type="url"
 						required={!existing?.has_url}
-						placeholder="https://hooks.slack.com/services/…"
+						placeholder={kinds[form.kind].placeholder}
 						autocomplete="off"
 					/>
 				</label>
 			{/if}
 			{#if form.kind === 'webhook'}
 				<label>
-					Signing secret (optional{existing?.has_signing_secret ? ', empty = keep' : ''})
+					<span>
+						Signing secret
+						<span class="muted">({existing?.has_signing_secret ? 'leave empty to keep it' : 'optional'})</span>
+					</span>
 					<input type="password" bind:value={form.signing_secret} autocomplete="off" />
 				</label>
 			{/if}
-			<label class="check"><input type="checkbox" bind:checked={form.enabled} /> Enabled</label>
 		</div>
+		<label class="check"><input type="checkbox" bind:checked={form.enabled} /> Enabled</label>
 
 		<h3>Events</h3>
-		{#each form.subscriptions as s, i (i)}
-			<p class="row">
-				<select bind:value={s.event}>
-					{#each events as e (e.value)}<option value={e.value}>{e.label}</option>{/each}
-				</select>
-				<select bind:value={s.stack_id}>
-					<option value={null}>All stacks</option>
-					{#each stacks.data ?? [] as st (st.id)}<option value={st.id}>{st.name}</option>{/each}
-				</select>
-				<button type="button" class="link" onclick={() => form.subscriptions.splice(i, 1)}>
-					remove
+		<div class="events">
+			{#each form.subscriptions as s, i (i)}
+				<div class="event">
+					<select
+						value={s.event}
+						aria-label="Event"
+						onchange={(e) => setEvent(s, e.currentTarget.value)}
+					>
+						<option value="*">Everything</option>
+						<optgroup label="Stacks">
+							{#each stackEvents as e (e.value)}<option value={e.value}>{e.label}</option>{/each}
+						</optgroup>
+						<optgroup label="Cluster">
+							{#each clusterEvents as e (e.value)}<option value={e.value}>{e.label}</option>{/each}
+						</optgroup>
+					</select>
+					{#if scoped(s.event)}
+						<select bind:value={s.stack_id} aria-label="Stack">
+							<option value={null}>on all stacks</option>
+							{#each stacks.data ?? [] as st (st.id)}<option value={st.id}>on {st.name}</option>{/each}
+						</select>
+					{:else}
+						<span class="muted cluster">cluster-wide</span>
+					{/if}
+					<button
+						type="button"
+						class="drop"
+						aria-label="Remove this event"
+						title="Remove"
+						onclick={() => form.subscriptions.splice(i, 1)}
+					>
+						<Icon name="trash" size={15} />
+					</button>
+				</div>
+			{/each}
+			<div>
+				<button
+					type="button"
+					class="small"
+					onclick={() => form.subscriptions.push({ event: 'deploy.failed', stack_id: null })}
+				>
+					<Icon name="plus" size={13} />Add event
 				</button>
-			</p>
-		{/each}
-		<p>
-			<button type="button" onclick={() => form.subscriptions.push({ event: '*', stack_id: null })}>
-				Add event
-			</button>
-		</p>
+			</div>
+		</div>
+
 		{#if form.kind === 'webhook'}
 			<p class="muted small">
 				Webhooks get a JSON body with <code>event</code>, <code>title</code>, <code>text</code>,
@@ -241,62 +264,191 @@
 		{/if}
 
 		{#if error}<p class="error">{error}</p>{/if}
-		<p class="row">
-			<button type="submit" disabled={busy}>{editing ? 'Save' : 'Add'}</button>
-			<button type="button" class="link" onclick={() => (editing = null)}>cancel</button>
-		</p>
+		<div class="buttons">
+			<button class="primary" type="submit" disabled={busy}>{editing ? 'Save' : 'Add channel'}</button>
+			<button type="button" onclick={() => (editing = null)}>Cancel</button>
+		</div>
 	</form>
 {/if}
 
+<Status loading={channels.loading && !channels.data} error={channels.error} />
+
+{#if channels.data}
+	<table>
+		<thead>
+			<tr><th>Channel</th><th>Events</th><th>Last sent</th><th></th></tr>
+		</thead>
+		<tbody>
+			{#each channels.data as c (c.id)}
+				<tr>
+					<td class="name">
+						<strong>{c.name}</strong>
+						<span class="kind">{kinds[c.kind]?.label ?? c.kind}</span>
+						{#if !c.enabled}<Badge value="disabled" tone="muted" />{/if}
+						{#if c.kind === 'email'}<div class="muted small">to {c.recipients}</div>{/if}
+					</td>
+					<td>
+						<div class="chips">
+							{#each c.subscriptions as s (s.event + s.stack_id)}
+								<span class="chip">
+									{labels[s.event] ?? s.event}{#if s.stack_name}<span class="muted">{` on ${s.stack_name}`}</span>{/if}
+								</span>
+							{:else}
+								<span class="muted">None</span>
+							{/each}
+						</div>
+					</td>
+					<td class="sent">
+						<span class="muted">{ago(c.last_sent_at)}</span>
+						{#if c.last_error}<div class="error small">{c.last_error}</div>{/if}
+						{#if tests[c.id]}
+							{#if tests[c.id].ok}<div class="ok small">Test message sent.</div>
+							{:else}<div class="error small">{tests[c.id].error}</div>{/if}
+						{/if}
+					</td>
+					<td class="actions">
+						<button class="link" onclick={() => test(c)}>send test</button>
+						<button class="link" onclick={() => startEdit(c)}>edit</button>
+						<button class="link" onclick={() => remove(c)}>delete</button>
+					</td>
+				</tr>
+			{:else}
+				<tr><td colspan="4" class="muted">No channels yet.</td></tr>
+			{/each}
+		</tbody>
+	</table>
+{/if}
+
 <style>
-	.channel {
-		margin-bottom: 0.9rem;
-	}
-	.channel p {
-		margin: 0.4rem 0 0;
-	}
-	.head {
+	.intro {
 		display: flex;
-		gap: 0.9rem;
-		align-items: baseline;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1.5rem;
+		margin-bottom: 1rem;
 	}
-	.spacer {
-		flex: 1;
+	.intro p {
+		margin: 0;
+		max-width: 70ch;
 	}
-	.chip {
-		display: inline-block;
-		background: var(--code);
-		border-radius: 4px;
-		padding: 0 0.4rem;
-		margin: 0 0.3rem 0.2rem 0;
+	.editor {
+		margin-bottom: 1.25rem;
 	}
-	.grid {
+	.editor h2 {
+		margin: 0 0 0.9rem;
+	}
+	.fields {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		grid-template-columns: 11rem 14rem minmax(0, 1fr);
 		gap: 0.9rem;
+		align-items: end;
 	}
-	label {
+	.fields label {
 		display: grid;
 		gap: 0.3rem;
+		font-weight: 500;
+	}
+	.fields select,
+	.fields input {
+		width: 100%;
+		height: 2.25rem;
 	}
 	label.check {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
+		margin-top: 0.9rem;
 	}
 	h3 {
-		font-size: 0.95rem;
-		margin: 1.25rem 0 0.25rem;
+		font-size: 0.9rem;
+		margin: 1.25rem 0 0.5rem;
 	}
-	.row {
+	.events {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.event {
 		display: flex;
-		gap: 0.6rem;
 		align-items: center;
+		gap: 0.5rem;
+	}
+	.event select:first-child {
+		width: 19rem;
+	}
+	.event select + select,
+	.cluster {
+		width: 12rem;
+	}
+	.cluster {
+		padding-left: 0.6rem;
+	}
+	.drop {
+		padding: 0.3rem;
+		border-color: transparent;
+		background: none;
+		color: var(--muted);
+	}
+	.drop:hover:not(:disabled) {
+		border-color: transparent;
+		background: var(--code);
+		color: var(--bad);
+	}
+	.buttons {
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 1.25rem;
+	}
+	.name {
+		width: 22%;
+	}
+	.kind {
+		margin: 0 0.3rem 0 0.4rem;
+		padding: 0 0.4rem;
+		border-radius: 4px;
+		background: var(--code);
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.chip {
+		padding: 0.05rem 0.55rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--panel-alt);
+		font-size: 0.85rem;
+	}
+	.sent {
+		width: 16%;
+	}
+	.actions {
+		text-align: right;
+		width: 1%;
+		white-space: nowrap;
+	}
+	.actions button + button {
+		margin-left: 0.75rem;
 	}
 	.small {
 		font-size: 0.85em;
 	}
 	.ok {
 		color: var(--ok);
+	}
+	@media (max-width: 900px) {
+		.fields {
+			grid-template-columns: 1fr;
+		}
+		.event {
+			flex-wrap: wrap;
+		}
+		.event select:first-child,
+		.event select + select {
+			width: auto;
+			flex: 1;
+		}
 	}
 </style>

@@ -119,7 +119,7 @@ them to check images before a deploy and passes them to Swarm.
 
 Under Notifications, send deploy results, approval requests, image updates, drift, node,
 agent, or endpoint outages, and disks that are almost full (`SWARMER_DISK_ALERT_PERCENT`, 90 by
-default) to a webhook, Slack, or email. Email needs an SMTP server:
+default) to a webhook, Slack, Discord, or email. Email needs an SMTP server:
 
 ```sh
 SWARMER_SMTP_HOST=smtp.example.com

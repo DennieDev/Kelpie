@@ -12,6 +12,7 @@ from swarmer.db import Base
 class ChannelKind(StrEnum):
     WEBHOOK = "webhook"
     SLACK = "slack"
+    DISCORD = "discord"
     EMAIL = "email"
 
 
@@ -29,6 +30,21 @@ class EventType(StrEnum):
     DISK_FULL = "disk.full"
     DISK_RECOVERED = "disk.recovered"
     FORGE_TOKEN = "forge_token.expiring"  # noqa: S105
+
+
+# Events that belong to a stack. The others (nodes, agents, endpoints, disks, forge tokens) are
+# cluster-wide, so only subscriptions for every stack receive them.
+STACK_EVENTS = frozenset(
+    {
+        EventType.DEPLOY_SUCCEEDED,
+        EventType.DEPLOY_FAILED,
+        EventType.APPROVAL_NEEDED,
+        EventType.DRIFT,
+        EventType.UPDATE_AVAILABLE,
+        EventType.UPDATE_COMMITTED,
+        EventType.UPDATE_PR,
+    }
+)
 
 
 class NotificationChannel(Base):

@@ -398,7 +398,7 @@ unreachable registry is a warning either way.
 
 ## Notifications
 
-Channels: generic webhook, email (SMTP), Slack.
+Channels: generic webhook, email (SMTP), Slack, Discord.
 
 Events:
 
@@ -413,8 +413,9 @@ Each channel can subscribe to events globally or per stack.
 - Webhooks get a JSON body (`event`, `title`, `text`, `stack`, `link`, `data`, `at`) and, when the
   channel has a signing secret, an `X-Swarmer-Signature: sha256=<HMAC of the body>` header. URLs
   and secrets are encrypted in the database, since webhook URLs often carry a token.
-- Slack channels post to an incoming webhook. Email uses the SMTP server configured with
-  `SWARMER_SMTP_*`; channels only hold the recipients.
+- Slack and Discord channels post to their incoming webhooks, and Discord messages never ping
+  anyone. Email uses the SMTP server configured with `SWARMER_SMTP_*`; channels only hold the
+  recipients.
 - Delivery happens in the background, so a slow endpoint never holds up a deploy. The last
   delivery time and error are shown per channel, and a test message can be sent from the UI.
 - Approval requests are announced once per deployment, whichever path created them. Drift is

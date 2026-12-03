@@ -460,7 +460,7 @@ export interface NotificationSubscription {
 export interface NotificationChannel {
 	id: string;
 	name: string;
-	kind: 'webhook' | 'slack' | 'email';
+	kind: 'webhook' | 'slack' | 'discord' | 'email';
 	enabled: boolean;
 	has_url: boolean;
 	has_signing_secret: boolean;
