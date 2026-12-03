@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { Group, Role, RoleBinding, Stack, User } from '#lib/types.ts';
@@ -15,13 +16,14 @@
 	const groups = poll<Group[]>(() => '/groups', 60_000);
 	const stacks = poll<Stack[]>(() => '/stacks', 60_000);
 
-	const roles: { value: Role; label: string }[] = [
-		{ value: 'viewer', label: 'Viewer: see stacks, services, logs, history' },
-		{ value: 'operator', label: 'Operator: also deploy, approve, roll back, terminals' },
-		{ value: 'editor', label: 'Editor: also edit files and secrets' },
-		{ value: 'admin', label: 'Admin: everything, including settings and access' }
+	const roles: { value: Role; summary: string }[] = [
+		{ value: 'viewer', summary: 'See stacks, services, logs, and history.' },
+		{ value: 'operator', summary: 'Also deploy, approve, roll back, and open terminals.' },
+		{ value: 'editor', summary: 'Also edit files and secrets.' },
+		{ value: 'admin', summary: 'Everything, including settings and access.' }
 	];
 
+	let adding = $state(false);
 	let subject = $state('');
 	let role = $state<Role>('viewer');
 	let scope = $state('');
@@ -52,6 +54,7 @@
 				stack_id: scope || null
 			});
 			subject = '';
+			adding = false;
 		});
 	}
 
@@ -66,14 +69,53 @@
 	const filterName = $derived(stacks.data?.find((s) => s.id === stackFilter)?.name);
 </script>
 
-<p class="muted">
-	A role on everything applies to every stack and to cluster-wide pages such as nodes and
-	networks. A role on one stack applies to that stack, its services, and their logs. When a user
-	has several roles, the highest one counts.
-</p>
+<div class="intro">
+	<p class="muted">
+		A role on all stacks also covers cluster-wide pages such as nodes and networks. A role on one
+		stack covers that stack, its services, and their logs. When someone has several roles, the
+		highest one counts.
+	</p>
+	<button onclick={() => (adding = !adding)}>
+		{#if adding}Close{:else}<Icon name="plus" size={14} />Give a role{/if}
+	</button>
+</div>
+
+{#if adding}
+	<form class="panel add" onsubmit={create}>
+		<label>
+			User or group
+			<select bind:value={subject} required>
+				<option value="" disabled>Choose…</option>
+				<optgroup label="Groups">
+					{#each groups.data ?? [] as g (g.id)}<option value="group:{g.id}">{g.name}</option>{/each}
+				</optgroup>
+				<optgroup label="Users">
+					{#each users.data ?? [] as u (u.id)}<option value="user:{u.id}">{u.username}</option>{/each}
+				</optgroup>
+			</select>
+		</label>
+		<label>
+			Role
+			<select bind:value={role}>
+				{#each roles as r (r.value)}<option value={r.value}>{r.value}</option>{/each}
+			</select>
+		</label>
+		<label>
+			On
+			<select bind:value={scope}>
+				<option value="">All stacks</option>
+				{#each stacks.data ?? [] as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+			</select>
+		</label>
+		<button class="primary" type="submit">Give role</button>
+		<p class="muted hint">{roles.find((r) => r.value === role)?.summary}</p>
+	</form>
+{/if}
 
 {#if stackFilter}
-	<p>Showing roles on <strong>{filterName ?? 'one stack'}</strong>. <a href="/access/bindings">Show all</a></p>
+	<p class="filter">
+		Roles on <strong>{filterName ?? 'one stack'}</strong> · <a href="/access/bindings">show all</a>
+	</p>
 {/if}
 
 <Status loading={bindings.loading && !bindings.data} error={bindings.error} />
@@ -81,23 +123,36 @@
 
 {#if bindings.data}
 	<table>
-		<thead><tr><th>Who</th><th>Role</th><th>On</th><th></th></tr></thead>
+		<thead>
+			<tr><th>Who</th><th>Role</th><th>On</th><th></th></tr>
+		</thead>
 		<tbody>
 			{#each bindings.data as b (b.id)}
 				<tr>
-					<td>{b.subject} <span class="muted">{b.group_id ? '(group)' : ''}</span></td>
+					<td>
+						<strong>{b.subject}</strong>
+						<span class="kind">{b.group_id ? 'group' : 'user'}</span>
+					</td>
 					<td>
 						<select
+							class="inline"
 							value={b.role}
+							aria-label="Role of {b.subject}"
 							onchange={(e) => changeRole(b, (e.currentTarget as HTMLSelectElement).value as Role)}
 						>
 							{#each roles as r (r.value)}<option value={r.value}>{r.value}</option>{/each}
 						</select>
 					</td>
 					<td>
-						{#if b.stack_id}<a href="/stacks/{b.stack_id}">{b.stack_name}</a>{:else}everything{/if}
+						{#if b.stack_id}
+							<a href="/stacks/{b.stack_id}">{b.stack_name}</a>
+						{:else}
+							<span class="muted">all stacks</span>
+						{/if}
 					</td>
-					<td><button class="link" onclick={() => remove(b)}>remove</button></td>
+					<td class="actions">
+						<button class="link" onclick={() => remove(b)}>remove</button>
+					</td>
 				</tr>
 			{:else}
 				<tr><td colspan="4" class="muted">No roles given yet.</td></tr>
@@ -106,46 +161,90 @@
 	</table>
 {/if}
 
-<h2>Give a role</h2>
-<form class="panel grid" onsubmit={create}>
-	<label>
-		User or group
-		<select bind:value={subject} required>
-			<option value="" disabled>Choose…</option>
-			<optgroup label="Groups">
-				{#each groups.data ?? [] as g (g.id)}<option value="group:{g.id}">{g.name}</option>{/each}
-			</optgroup>
-			<optgroup label="Users">
-				{#each users.data ?? [] as u (u.id)}<option value="user:{u.id}">{u.username}</option>{/each}
-			</optgroup>
-		</select>
-	</label>
-	<label>
-		Role
-		<select bind:value={role}>
-			{#each roles as r (r.value)}<option value={r.value}>{r.label}</option>{/each}
-		</select>
-	</label>
-	<label>
-		On
-		<select bind:value={scope}>
-			<option value="">Everything</option>
-			{#each stacks.data ?? [] as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-		</select>
-	</label>
-	<div><button type="submit">Give role</button></div>
-</form>
+<h2>What each role can do</h2>
+<dl class="kv panel">
+	{#each roles as r (r.value)}
+		<dt>{r.value}</dt>
+		<dd>{r.summary}</dd>
+	{/each}
+</dl>
 
 <style>
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-		gap: 0.9rem;
-		max-width: 900px;
-		align-items: end;
+	.intro {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.5rem;
+		margin-bottom: 1rem;
 	}
-	label {
+	.intro p {
+		margin: 0;
+		max-width: 70ch;
+	}
+	.add {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 14rem)) auto;
+		align-items: end;
+		gap: 0.75rem;
+		margin-bottom: 1rem;
+	}
+	.add label {
 		display: grid;
 		gap: 0.3rem;
+		font-weight: 500;
+	}
+	.add select {
+		width: 100%;
+	}
+	.add button {
+		justify-self: start;
+	}
+	.add .hint {
+		grid-column: 1 / -1;
+		margin: 0;
+	}
+	.filter {
+		margin: 0 0 0.75rem;
+	}
+	.kind {
+		margin-left: 0.4rem;
+		padding: 0 0.4rem;
+		border-radius: 4px;
+		background: var(--code);
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	select.inline {
+		padding: 0.15rem 0.4rem;
+		border-color: transparent;
+		background: transparent;
+		cursor: pointer;
+	}
+	select.inline:hover {
+		border-color: var(--border-strong);
+	}
+	.actions {
+		text-align: right;
+		width: 1%;
+		white-space: nowrap;
+	}
+	dl.kv {
+		max-width: 40rem;
+	}
+	dl.kv dt {
+		font-weight: 500;
+		color: var(--fg);
+	}
+	dl.kv dd {
+		color: var(--muted);
+	}
+	@media (max-width: 720px) {
+		.intro {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.add {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

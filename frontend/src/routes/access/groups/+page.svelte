@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { api, errorMessage } from '#lib/api.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { Group, User } from '#lib/types.ts';
@@ -8,9 +9,9 @@
 	const groups = poll<Group[]>(() => '/groups', 30_000);
 	const users = poll<User[]>(() => '/users', 60_000);
 
+	let creating = $state(false);
 	let name = $state('');
 	let description = $state('');
-	let adding = $state<Record<string, string>>({});
 	let error = $state<string | undefined>();
 
 	async function run(action: () => Promise<unknown>) {
@@ -29,6 +30,7 @@
 			await api.post('/groups', { name, description });
 			name = '';
 			description = '';
+			creating = false;
 		});
 	}
 
@@ -37,13 +39,14 @@
 		return (users.data ?? []).filter((u) => !ids.has(u.id));
 	}
 
-	function addMember(group: Group) {
-		const userId = adding[group.id];
-		if (!userId) return;
-		return run(async () => {
-			await api.put(`/groups/${group.id}/members/${userId}`);
-			adding[group.id] = '';
-		});
+	function addMember(group: Group, select: HTMLSelectElement) {
+		const userId = select.value;
+		select.value = '';
+		if (userId) return run(() => api.put(`/groups/${group.id}/members/${userId}`));
+	}
+
+	function removeMember(group: Group, userId: string) {
+		return run(() => api.delete(`/groups/${group.id}/members/${userId}`));
 	}
 
 	function removeGroup(group: Group) {
@@ -52,87 +55,172 @@
 	}
 </script>
 
-<p class="muted">
-	Members come from a login provider's groups claim (see
-	<a href="/access/providers">Login providers</a>) or are added here by hand. Hand-added members
-	stay when the claim changes.
-</p>
+<div class="intro">
+	<p class="muted">
+		Members come from a login provider's groups claim (see
+		<a href="/access/providers">Login providers</a>) or are added here by hand. Hand-added members
+		stay when the claim changes. Give a group roles under <a href="/access/bindings">Roles</a>.
+	</p>
+	<button onclick={() => (creating = !creating)}>
+		{#if creating}Close{:else}<Icon name="plus" size={14} />New group{/if}
+	</button>
+</div>
+
+{#if creating}
+	<form class="panel add" onsubmit={create}>
+		<label>
+			Name
+			<input bind:value={name} required maxlength="100" autocomplete="off" />
+		</label>
+		<label class="grow">
+			<span>Description <span class="muted">(optional)</span></span>
+			<input bind:value={description} maxlength="500" autocomplete="off" />
+		</label>
+		<button class="primary" type="submit">Create</button>
+	</form>
+{/if}
 
 <Status loading={groups.loading && !groups.data} error={groups.error} />
 {#if error}<p class="error">{error}</p>{/if}
 
-{#each groups.data ?? [] as g (g.id)}
-	<div class="panel group">
-		<div class="head">
-			<strong>{g.name}</strong>
-			{#if g.description}<span class="muted">{g.description}</span>{/if}
-			<span class="spacer"></span>
-			<button class="link" onclick={() => removeGroup(g)}>delete</button>
-		</div>
-		<ul>
-			{#each g.members as m (m.user_id)}
-				<li>
-					{m.username}
-					{#if m.synced}<span class="muted">(from login provider)</span>{/if}
-					<button
-						class="link"
-						onclick={() => run(() => api.delete(`/groups/${g.id}/members/${m.user_id}`))}
-					>
-						remove
-					</button>
-				</li>
+{#if groups.data}
+	<table>
+		<thead>
+			<tr><th>Group</th><th>Members</th><th></th></tr>
+		</thead>
+		<tbody>
+			{#each groups.data as g (g.id)}
+				<tr>
+					<td class="group">
+						<strong>{g.name}</strong>
+						{#if g.description}<div class="muted">{g.description}</div>{/if}
+					</td>
+					<td>
+						<div class="members">
+							{#each g.members as m (m.user_id)}
+								<span class="chip" class:synced={m.synced}>
+									{m.username}
+									{#if m.synced}<span class="tag" title="From the login provider">synced</span>{/if}
+									<button
+										class="drop"
+										title="Remove {m.username} from {g.name}"
+										aria-label="Remove {m.username} from {g.name}"
+										onclick={() => removeMember(g, m.user_id)}
+									>
+										&times;
+									</button>
+								</span>
+							{/each}
+							{#if nonMembers(g).length}
+								<select
+									class="adder"
+									aria-label="Add a member to {g.name}"
+									onchange={(e) => addMember(g, e.currentTarget)}
+								>
+									<option value="">+ Add</option>
+									{#each nonMembers(g) as u (u.id)}<option value={u.id}>{u.username}</option>{/each}
+								</select>
+							{:else if !g.members.length}
+								<span class="muted">No members.</span>
+							{/if}
+						</div>
+					</td>
+					<td class="actions">
+						<button class="link" onclick={() => removeGroup(g)}>delete</button>
+					</td>
+				</tr>
 			{:else}
-				<li class="muted">No members.</li>
+				<tr><td colspan="3" class="muted">No groups yet.</td></tr>
 			{/each}
-		</ul>
-		{#if nonMembers(g).length}
-			<p class="row">
-				<select bind:value={adding[g.id]}>
-					<option value="">Add a user…</option>
-					{#each nonMembers(g) as u (u.id)}<option value={u.id}>{u.username}</option>{/each}
-				</select>
-				<button onclick={() => addMember(g)} disabled={!adding[g.id]}>Add</button>
-			</p>
-		{/if}
-	</div>
-{:else}
-	{#if groups.data}<p class="muted">No groups yet.</p>{/if}
-{/each}
-
-<h2>New group</h2>
-<form class="row" onsubmit={create}>
-	<input bind:value={name} placeholder="Name" required maxlength="100" />
-	<input class="grow" bind:value={description} placeholder="Description (optional)" maxlength="500" />
-	<button type="submit">Create</button>
-</form>
+		</tbody>
+	</table>
+{/if}
 
 <style>
-	.group {
-		margin-bottom: 0.9rem;
-	}
-	.head {
+	.intro {
 		display: flex;
-		gap: 0.75rem;
-		align-items: baseline;
-	}
-	.spacer {
-		flex: 1;
-	}
-	ul {
-		margin: 0.5rem 0;
-		padding-left: 1.2rem;
-	}
-	li button {
-		margin-left: 0.5rem;
-	}
-	.row {
-		display: flex;
-		gap: 0.6rem;
 		align-items: center;
-		margin: 0.5rem 0 0;
+		justify-content: space-between;
+		gap: 1.5rem;
+		margin-bottom: 1rem;
 	}
-	.grow {
+	.intro p {
+		margin: 0;
+		max-width: 70ch;
+	}
+	.add {
+		display: flex;
+		align-items: flex-end;
+		gap: 0.75rem;
+		margin-bottom: 1rem;
+	}
+	.add label {
+		display: grid;
+		gap: 0.3rem;
+		font-weight: 500;
+	}
+	.add .grow {
 		flex: 1;
-		max-width: 480px;
+		max-width: 32rem;
+	}
+	.group {
+		width: 30%;
+	}
+	.members {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.05rem 0.2rem 0.05rem 0.55rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--panel-alt);
+		line-height: 1.6;
+	}
+	.tag {
+		color: var(--muted);
+		font-size: 0.72rem;
+	}
+	.drop {
+		width: 1.15rem;
+		height: 1.15rem;
+		justify-content: center;
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		background: none;
+		color: var(--muted);
+		font-size: 0.95rem;
+		line-height: 1;
+	}
+	.drop:hover:not(:disabled) {
+		background: var(--code);
+		color: var(--bad);
+	}
+	select.adder {
+		padding: 0.05rem 0.4rem;
+		border-style: dashed;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--accent);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+	.actions {
+		text-align: right;
+		width: 1%;
+		white-space: nowrap;
+	}
+	@media (max-width: 720px) {
+		.intro,
+		.add {
+			flex-direction: column;
+			align-items: stretch;
+		}
 	}
 </style>
