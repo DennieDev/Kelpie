@@ -43,13 +43,13 @@ function revision(n, message, author, at) {
 }
 
 const rev = {
-	auth: revision(1, 'Raise Keycloak memory limit to 1 GiB', 'Priya Natarajan', days(3)),
+	auth: revision(1, 'Raise Keycloak memory limit to 1 GiB', 'Jamie Hughes', days(3)),
 	blog: revision(2, 'Update ghost to 6.4.1', 'swarmer', hours(3)),
-	monitoringOld: revision(3, 'Add alert for disk usage above 85%', 'Tom Becker', days(2)),
-	monitoring: revision(4, 'Scrape the shop API metrics endpoint', 'Tom Becker', minutes(40)),
-	shopOld: revision(5, 'Add Redis for sessions', 'Lena Vogel', days(1)),
-	shop: revision(6, 'Run three API replicas', 'Lena Vogel', minutes(3)),
-	traefik: revision(7, 'Enable HTTP/3', 'Priya Natarajan', days(6))
+	monitoringOld: revision(3, 'Add alert for disk usage above 85%', 'Oliver Bennett', days(2)),
+	monitoring: revision(4, 'Scrape the shop API metrics endpoint', 'Oliver Bennett', minutes(40)),
+	shopOld: revision(5, 'Add Redis for sessions', 'Emma Clarke', days(1)),
+	shop: revision(6, 'Run three API replicas', 'Emma Clarke', minutes(3)),
+	traefik: revision(7, 'Enable HTTP/3', 'Jamie Hughes', days(6))
 };
 
 function deployment(n, stack, revision, status, trigger, startedAt, finishedAt, stage = null) {
@@ -437,9 +437,9 @@ const recent = [deploys.shop, deploys.blog, deploys.monitoring, deploys.monitori
 
 const me = {
 	id: id(50),
-	username: 'priya',
-	name: 'Priya Natarajan',
-	email: 'priya@example.com',
+	username: 'jamie',
+	name: 'Jamie Hughes',
+	email: 'jamie@example.com',
 	local: false,
 	global_role: 'admin',
 	stack_roles: {},
@@ -494,6 +494,7 @@ function hostMetrics(node, i, filesystems, cpuBase, memory) {
 		name: node.hostname,
 		node_id: node.id,
 		endpoint_id: null,
+		endpoint: null,
 		at: end,
 		error: null,
 		history,
