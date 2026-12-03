@@ -47,8 +47,8 @@ The design notes are in [docs/design.md](docs/design.md).
 ## Running on Docker Swarm
 
 [deploy/docker-compose.yml](deploy/docker-compose.yml) runs the server, an agent on every node,
-and Postgres, behind Traefik. Settings and keys go in a `.env` file next to it; start from
-[deploy/.env.example](deploy/.env.example).
+and Postgres, behind Traefik. Keys and the database URL are Swarm secrets; see
+[Installing](https://swarmer.dennie.io/install/).
 
 The agent mounts the Docker socket and the host filesystem read-only. It answers only to the
 server (shared token, encrypted overlay network) and gives Swarmer what a manager can't see on

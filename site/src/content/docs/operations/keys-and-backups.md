@@ -17,12 +17,21 @@ Three things matter, and only the first is in the database:
 Git checkouts don't need a backup. Swarmer recreates them from the remotes.
 
 The agent token can be replaced at any time. Swarm secrets can't be changed in place, so to
-replace one, create it under a new name, point both services at it in the stack file, and
-redeploy.
+replace one, create it under a new name and set that as the secret's `name:` in the stack file:
+
+```yaml
+secrets:
+  swarmer_agent_token:
+    external: true
+    name: swarmer_agent_token_2
+```
+
+The services keep reading it from the same path, so nothing else changes. Redeploy the stack.
 
 ## Backing up
 
-Back up the database and keep copies of the two keys. With the example stack file, Postgres runs
+Back up the database and keep copies of the two keys, the `secret-key` and `age-key` files from
+the install. With the example stack file, Postgres runs
 on a manager. On that node:
 
 ```sh

@@ -13,41 +13,44 @@ Postgres. The example stack file puts it behind Traefik.
 - A reverse proxy that terminates TLS and passes WebSocket upgrades. Logs, terminals, and live
   updates use WebSockets.
 - A directory on a manager for the database and git checkouts.
+- `openssl` on the manager, to generate the agent token and the database password.
 
-## Prepare the files
+## Create the secrets
 
-Download [`docker-compose.yml`](https://github.com/DennieDev/swarmer/blob/main/deploy/docker-compose.yml)
-and [`.env.example`](https://github.com/DennieDev/swarmer/blob/main/deploy/.env.example) into one
-directory, and copy `.env.example` to `.env`. Keep `.env` readable by root only (`chmod 600 .env`).
-
-Fill in the values. The comments in the file say how to generate each one:
+Swarmer reads its keys and the database URL from Swarm secrets, so they stay out of the service
+definition. Generate the two keys first, and keep copies of these files outside the cluster (see
+[Keys and backups](/operations/keys-and-backups/)):
 
 ```sh
-# SWARMER_AGENT_TOKEN
-openssl rand -hex 32
-# SWARMER_SECRET_KEY
-docker run --rm ghcr.io/denniedev/swarmer generate-key
-# SWARMER_AGE_KEY
-docker run --rm ghcr.io/denniedev/swarmer generate-age-key
-# POSTGRES_PASSWORD, also the password in SWARMER_DATABASE_URL
-openssl rand -hex 24
+docker run --rm ghcr.io/denniedev/swarmer:0.1.0 generate-key > secret-key
+docker run --rm ghcr.io/denniedev/swarmer:0.1.0 generate-age-key > age-key
 ```
 
-`generate-age-key` prints the private key (the `AGE-SECRET-KEY-...` line) and its public key. The
-private key goes in `.env`; the public key goes in your repositories' `.sops.yaml` (see
-[Variables and secrets](/stacks/variables-and-secrets/)). Keep copies of both keys outside the
-cluster: see [Keys and backups](/operations/keys-and-backups/).
+`age-key` holds the private key (the `AGE-SECRET-KEY-...` line) and, in a comment, its public
+key. The public key goes in your repositories' `.sops.yaml` (see
+[Variables and secrets](/stacks/variables-and-secrets/)).
 
-`SWARMER_INITIAL_ADMIN_PASSWORD` (12 characters or more) creates the `admin` user on first start.
-It is only read while there are no users, so you can remove it afterwards.
+Then create the secrets on a manager:
 
-Values in `.env` are taken literally, without quotes. Anyone who can run `docker service inspect`
-can read them; to keep them out of the service spec, use Swarm secrets instead (see
-[Configuration](/reference/configuration/)).
+```sh
+docker secret create swarmer_secret_key secret-key
+grep '^AGE-SECRET-KEY' age-key | docker secret create swarmer_age_key -
+openssl rand -hex 32 | docker secret create swarmer_agent_token -
+
+password=$(openssl rand -hex 24)
+printf '%s' "$password" | docker secret create swarmer_postgres_password -
+printf 'postgresql+asyncpg://swarmer:%s@postgres:5432/swarmer' "$password" \
+  | docker secret create swarmer_database_url -
+```
+
+The database password is in two secrets: Postgres reads it on its own, Swarmer as part of the URL.
+Postgres only reads it when it creates the database.
 
 ## Deploy
 
-Create the data directories and deploy from the directory with the files:
+Download [`docker-compose.yml`](https://github.com/DennieDev/swarmer/blob/main/deploy/docker-compose.yml)
+and set your own values under the server's `environment:` and in the Traefik router rule. Create
+the data directories and deploy from the directory with the file:
 
 ```sh
 mkdir -p /data/swarmer/data /data/swarmer/postgres
@@ -57,8 +60,13 @@ docker stack deploy -c docker-compose.yml swarmer
 
 Pin a version rather than `latest`, so a redeploy never upgrades by accident.
 
-Then log in as `admin` with the password from `SWARMER_INITIAL_ADMIN_PASSWORD`, and continue with
-[Your first stack](/first-stack/).
+Once the server runs, create the first admin on the manager that runs it:
+
+```sh
+docker exec -it "$(docker ps -q -f name=swarmer_server)" swarmer create-admin
+```
+
+Then log in as `admin` and continue with [Your first stack](/first-stack/).
 
 ## Reverse proxy
 
@@ -109,12 +117,12 @@ server, or put a proxy in front.
 
 ## What runs where
 
-| Service | Where | Mounts |
-| --- | --- | --- |
-| `server` | one replica on a manager | Docker socket, `/data/swarmer/data` |
-| `agent` | global, one per node | Docker socket, `/` read-only at `/host` |
-| `postgres` | one replica on a manager | `/data/swarmer/postgres` |
+| Service | Where | Mounts | Secrets |
+| --- | --- | --- | --- |
+| `server` | one replica on a manager | Docker socket, `/data/swarmer/data` | all but the Postgres password |
+| `agent` | global, one per node | Docker socket, `/` read-only at `/host` | the agent token |
+| `postgres` | one replica on a manager | `/data/swarmer/postgres` | the Postgres password |
 
-The agent answers only to the server, over an encrypted overlay network, with the shared
-`SWARMER_AGENT_TOKEN`. With more than one manager, pin Postgres to one node with a node label
+The agent answers only to the server, over an encrypted overlay network, with the shared agent
+token. With more than one manager, pin Postgres to one node with a node label
 instead of `node.role == manager`.

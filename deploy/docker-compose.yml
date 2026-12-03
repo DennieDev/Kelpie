@@ -1,12 +1,11 @@
 # Swarmer on Docker Swarm, behind Traefik.
 #
-# Copy .env.example to .env next to this file and fill it in, create the data directories, then
-# deploy from this directory:
+# Create the Swarm secrets and the data directories, set your host name below, then deploy:
 #
-#   mkdir -p /data/swarmer/data /data/swarmer/postgres
 #   SWARMER_IMAGE=ghcr.io/denniedev/swarmer:0.1.0 docker stack deploy -c docker-compose.yml swarmer
 #
-# Traefik needs the swarm provider (v3) and an attachable overlay network named traefik:
+# See https://swarmer.dennie.io/install/ for the secrets. Traefik needs the swarm provider (v3) and
+# an attachable overlay network named traefik:
 #
 #   docker network create -d overlay --attachable traefik
 
@@ -15,6 +14,19 @@ services:
   server:
     image: ${SWARMER_IMAGE:-ghcr.io/denniedev/swarmer:latest}
     command: server
+    environment:
+      SWARMER_PUBLIC_URL: https://swarmer.example.com
+      # Subnet of the traefik network: docker network inspect traefik -f '{{(index .IPAM.Config 0).Subnet}}'
+      # Behind Cloudflare or another CDN, add its ranges too (comma-separated).
+      SWARMER_TRUSTED_PROXIES: 10.0.0.0/8
+      SWARMER_AGENT_DNS: tasks.agent
+      SWARMER_COMMIT_NAME: Swarmer
+      SWARMER_COMMIT_EMAIL: swarmer@example.com
+    secrets:
+      - swarmer_database_url
+      - swarmer_secret_key
+      - swarmer_age_key
+      - swarmer_agent_token
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz')"]
       interval: 15s
@@ -39,7 +51,6 @@ services:
         - traefik.http.routers.swarmer.entrypoints=websecure
         - traefik.http.routers.swarmer.tls=true
         - traefik.http.services.swarmer.loadbalancer.server.port=8000
-    env_file: .env
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /data/swarmer/data:/var/lib/swarmer
@@ -51,9 +62,10 @@ services:
   agent:
     image: ${SWARMER_IMAGE:-ghcr.io/denniedev/swarmer:latest}
     command: agent
+    secrets:
+      - swarmer_agent_token
     deploy:
       mode: global
-    env_file: .env
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /:/host:ro
@@ -62,14 +74,16 @@ services:
 
   postgres:
     image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: swarmer
+      POSTGRES_DB: swarmer
+      POSTGRES_PASSWORD_FILE: /run/secrets/swarmer_postgres_password
+    secrets:
+      - swarmer_postgres_password
     deploy:
       placement:
         # With more than one manager, pin the database to one node with a label instead.
         constraints: [node.role == manager]
-    env_file: .env
-    environment:
-      POSTGRES_USER: swarmer
-      POSTGRES_DB: swarmer
     volumes:
       - /data/swarmer/postgres:/var/lib/postgresql
     networks:
@@ -83,4 +97,16 @@ networks:
     driver_opts:
       encrypted: "true"
   traefik:
+    external: true
+
+secrets:
+  swarmer_database_url:
+    external: true
+  swarmer_secret_key:
+    external: true
+  swarmer_age_key:
+    external: true
+  swarmer_agent_token:
+    external: true
+  swarmer_postgres_password:
     external: true
