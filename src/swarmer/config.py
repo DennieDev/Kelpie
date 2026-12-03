@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator, Field, SecretStr
+from pydantic import BeforeValidator, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SWARM_SECRETS_DIR = Path("/run/secrets")
@@ -79,6 +79,35 @@ class Settings(BaseSettings):
     # with `swarmer generate-age-key` and add its public key to each repository's .sops.yaml.
     age_key: SecretStr | None = None
     sops_binary: str = "sops"
+
+    @field_validator("secret_key")
+    @classmethod
+    def _fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
+        from cryptography.fernet import Fernet
+
+        if value is not None and value.get_secret_value():
+            try:
+                Fernet(value.get_secret_value().encode())
+            except ValueError:
+                raise ValueError(
+                    "not a valid key; generate one with `swarmer generate-key`"
+                ) from None
+        return value
+
+    @field_validator("age_key")
+    @classmethod
+    def _age_key(cls, value: SecretStr | None) -> SecretStr | None:
+        from swarmer.sops import age_recipient
+
+        if value is not None and value.get_secret_value():
+            try:
+                age_recipient(value.get_secret_value())
+            except ValueError:
+                raise ValueError(
+                    "not an age secret key; generate one with `swarmer generate-age-key`"
+                ) from None
+        return value
+
     # Identity for commits Swarmer makes; the author is the logged-in user.
     commit_name: str = "Swarmer"
     commit_email: str = "swarmer@localhost"

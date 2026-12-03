@@ -4,7 +4,8 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from swarmer.config import Settings
+from swarmer.cli import main
+from swarmer.config import Settings, get_settings
 
 
 @pytest.mark.parametrize(
@@ -32,3 +33,29 @@ def test_bad_durations_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) 
     monkeypatch.setenv("SWARMER_DRIFT_INTERVAL", value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "hint"),
+    [
+        ("SWARMER_SECRET_KEY", "too-short", "swarmer generate-key"),
+        ("SWARMER_AGE_KEY", "AGE-SECRET-KEY-1NOPE", "swarmer generate-age-key"),
+    ],
+)
+def test_malformed_keys_are_explained(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    value: str,
+    hint: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+    get_settings.cache_clear()
+    try:
+        assert main(["server", "--no-migrate"]) == 2
+    finally:
+        get_settings.cache_clear()
+    err = capsys.readouterr().err
+    assert err.startswith(f"{name}: ")
+    assert hint in err
+    assert value not in err

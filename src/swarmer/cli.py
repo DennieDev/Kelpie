@@ -8,6 +8,7 @@ import sys
 from collections.abc import Sequence
 
 import uvicorn
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -184,5 +185,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    result: int = args.func(args)
+    try:
+        result: int = args.func(args)
+    except ValidationError as exc:
+        for error in exc.errors():
+            name = "SWARMER_" + "_".join(str(part) for part in error["loc"]).upper()
+            print(f"{name}: {error['msg'].removeprefix('Value error, ')}", file=sys.stderr)
+        return 2
     return result
