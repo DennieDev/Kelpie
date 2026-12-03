@@ -22,6 +22,7 @@ from swarmer.edge.hub import EndpointOffline, Tunnel, TunnelAgents
 from swarmer.edge.keys import EdgeKey, hash_secret, parse_token
 from swarmer.edge.mux import Mux, Stream, StreamReset
 from swarmer.models import StackType
+from swarmer.server.api.endpoints import image_tag
 from swarmer.server.app import create_app
 from tests.conftest import make_settings
 from tests.fakes import FakeReader
@@ -338,6 +339,19 @@ async def endpoint(world: World, endpoint_id: str) -> dict[str, Any]:
     listed = (await world.api.get("/api/endpoints")).json()
     found: dict[str, Any] = next(e for e in listed if e["id"] == endpoint_id)
     return found
+
+
+@pytest.mark.parametrize(
+    ("version", "tag"),
+    [
+        ("0.1.0", "0.1.0"),
+        ("0.1.0rc22", "0.1.0-rc.22"),
+        ("1.2.3b1", "1.2.3-b.1"),
+        ("0.1.0rc22.dev3+g440b141", "latest"),
+    ],
+)
+def test_agent_command_uses_the_servers_release(version: str, tag: str) -> None:
+    assert image_tag(version) == tag
 
 
 @pytest.mark.postgres

@@ -14,8 +14,10 @@ Under Endpoints, add one. Swarmer shows a key and the command that starts the ag
 ```sh
 docker run -d --name swarmer-agent --restart always \
   -v /var/run/docker.sock:/var/run/docker.sock -v /:/host:ro \
-  -e SWARMER_EDGE_KEY=... ghcr.io/denniedev/swarmer:latest agent
+  -e SWARMER_EDGE_KEY=... ghcr.io/denniedev/swarmer:0.1.0 agent
 ```
+
+The command names the image of the version the server runs, since agents have to match it.
 
 On a Swarm cluster, run it as a service on a manager instead, or deploy it with agents on every
 node as described under [Swarm clusters](#swarm-clusters).
@@ -46,12 +48,12 @@ printf '%s' 'KEY FROM THE ENDPOINT PAGE' | docker secret create swarmer_edge_key
 openssl rand -hex 32 | docker secret create swarmer_agent_token -
 ```
 
-Then deploy this stack:
+Then deploy this stack, with the server's version in the image tags:
 
 ```yaml title="swarmer-agent.yml"
 services:
   edge:
-    image: ghcr.io/denniedev/swarmer:latest
+    image: ghcr.io/denniedev/swarmer:0.1.0
     command: agent
     environment:
       SWARMER_AGENT_DNS: tasks.agent
@@ -65,7 +67,7 @@ services:
     networks: [agents]
 
   agent:
-    image: ghcr.io/denniedev/swarmer:latest
+    image: ghcr.io/denniedev/swarmer:0.1.0
     command: agent
     secrets: [swarmer_agent_token]
     deploy:
@@ -109,8 +111,9 @@ Swarm stack, unless `type` says otherwise.
 Deploys, validation, drift checks, and restarts run against the endpoint exactly as they do
 locally. On a Swarm endpoint, the Nodes, Services, Networks, Secrets, and Configs pages have an
 endpoint picker, and task logs and terminals work as they do for `local`; logs and terminals on
-nodes other than the edge agent's need the [node agents](#swarm-clusters). An unknown endpoint name shows as a configuration error on the stack. Moving a stack to
-another endpoint doesn't remove it from the old one.
+nodes other than the edge agent's need the [node agents](#swarm-clusters). An unknown endpoint
+name shows as a configuration error on the stack. Moving a stack to another endpoint doesn't
+remove it from the old one.
 
 A Compose project on `local` runs on the manager the Swarmer server runs on. With more than one
 manager the server can move to another, and the next deploy starts the project there while the

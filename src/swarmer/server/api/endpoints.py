@@ -4,6 +4,7 @@ import contextlib
 import hmac
 import json
 import logging
+import re
 import shlex
 import uuid
 from collections.abc import Mapping
@@ -24,6 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.requests import HTTPConnection
 
+from swarmer import __version__
 from swarmer.edge.hub import EdgeHub
 from swarmer.edge.keys import EdgeKey, hash_secret, new_secret, parse_token
 from swarmer.models import Endpoint, Stack
@@ -37,7 +39,19 @@ router = APIRouter(
 )
 ws_router = APIRouter(prefix="/api", tags=["endpoints"])
 
-IMAGE = "ghcr.io/denniedev/swarmer:latest"
+IMAGE = "ghcr.io/denniedev/swarmer"
+
+
+def image_tag(version: str) -> str:
+    """The image tag a release of this version is published under, so edge agents match the
+    server. Development builds have none and get `latest`."""
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?", version)
+    if match is None:
+        return "latest"
+    release, pre, number = match.groups()
+    return f"{release}-{pre}.{number}" if pre else release
+
+
 HELLO_TIMEOUT = 15.0
 
 
@@ -91,16 +105,17 @@ async def _out(db: DB, edge: EdgeHub, endpoint: Endpoint) -> EndpointOut:
 
 def _commands(key: str) -> tuple[str, str]:
     env = shlex.quote(f"SWARMER_EDGE_KEY={key}")
+    image = f"{IMAGE}:{image_tag(__version__)}"
     docker = (
         "docker run -d --name swarmer-agent --restart always "
         "-v /var/run/docker.sock:/var/run/docker.sock -v /:/host:ro "
-        f"-e {env} {IMAGE} agent"
+        f"-e {env} {image} agent"
     )
     swarm = (
         "docker service create --name swarmer-agent --constraint node.role==manager "
         "--mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock "
         "--mount type=bind,src=/,dst=/host,readonly "
-        f"-e {env} {IMAGE} agent"
+        f"-e {env} {image} agent"
     )
     return docker, swarm
 
