@@ -22,11 +22,9 @@ the deployment page.
    compose file. Syntax and schema errors stop here.
 3. **Pre-flight.** Check the normalized file against the endpoint (see below). Errors stop the
    deploy; warnings are shown and don't block.
-4. **Diff.** Compare the new configuration with what is running: services added, removed, or
-   changed, and which fields changed.
-5. **Apply.** Create the hash-named secrets and configs, then run
+4. **Apply.** Create the hash-named secrets and configs, then run
    `docker stack deploy --with-registry-auth --prune` or `docker compose up -d --remove-orphans`.
-6. **Converge.** Watch the tasks or containers until they are running and healthy, or until
+5. **Converge.** Watch the tasks or containers until they are running and healthy, or until
    `SWARMER_DEPLOY_TIMEOUT` (5 minutes) runs out. A Swarm deploy only succeeds once its services
    have run for `SWARMER_DEPLOY_STABLE_FOR` (15 seconds) without a task failing. Task errors are
    collected per service.
@@ -81,7 +79,8 @@ After each successful Swarm deploy, Swarmer stores how each service looked. Ever
 `SWARMER_DRIFT_INTERVAL` (5 minutes) it compares the running services with that and flags the
 stack as drifted when they differ, for example after someone ran `docker service update` by hand.
 The stack page lists the differences: changed replicas, image, environment, removed services,
-and services with the stack's label that the stack doesn't define.
+and services with the stack's label that the stack doesn't define. Environment changes name the
+variable but never show its value.
 
 `docker service update --force` only restarts tasks and doesn't count as drift, and the order of
 plain lists such as environment variables is ignored.

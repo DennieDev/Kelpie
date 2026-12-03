@@ -48,8 +48,8 @@ shown on the repository's page to have it sync right after every push.
 
 After the first sync the stack shows up under Stacks with a revision. With the manual deploy
 mode, open the stack and deploy that revision. The deployment page shows each stage as it runs:
-resolving the revision, validating the compose file, pre-flight checks, the diff against what's
-running, applying it, and waiting for the tasks to converge.
+resolving the revision, validating the compose file, pre-flight checks, applying it, and waiting
+for the tasks to converge.
 
 If a check fails, nothing on the cluster has changed. Fix the cause (in git, or on the node for a
 missing bind mount, for example) and deploy again.

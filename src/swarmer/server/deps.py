@@ -217,6 +217,16 @@ def service_stack(raw_service: Mapping[str, Any]) -> str | None:
     return labels.get(STACK_LABEL)
 
 
+async def has_service_role(
+    db: AsyncSession, access: Access, role: Role, raw_service: Mapping[str, Any]
+) -> bool:
+    if access.can(role):
+        return True
+    stack = service_stack(raw_service)
+    allowed = await visible_stack_names(db, access, role) or set()
+    return stack is not None and stack in allowed
+
+
 async def require_service_role(
     db: AsyncSession,
     access: Access,
@@ -225,10 +235,6 @@ async def require_service_role(
     *,
     action: str | None = None,
 ) -> None:
-    if access.can(role):
-        return
-    stack = service_stack(raw_service)
-    allowed = await visible_stack_names(db, access, role) or set()
-    if stack is None or stack not in allowed:
+    if not await has_service_role(db, access, role, raw_service):
         target = raw_service.get("Spec", {}).get("Name") or raw_service.get("ID")
         raise Forbidden(action=action, target=target)

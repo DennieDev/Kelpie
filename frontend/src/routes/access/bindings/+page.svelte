@@ -19,7 +19,7 @@
 	const roles: { value: Role; summary: string }[] = [
 		{ value: 'viewer', summary: 'See stacks, services, logs, and history.' },
 		{ value: 'operator', summary: 'Also deploy, approve, roll back, and open terminals.' },
-		{ value: 'editor', summary: 'Also edit files and secrets.' },
+		{ value: 'editor', summary: 'Also edit files and secrets, and see environment variables.' },
 		{ value: 'admin', summary: 'Everything, including settings and access.' }
 	];
 

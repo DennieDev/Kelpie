@@ -8,12 +8,13 @@ from typing import Any
 
 MAX_LINES_PER_SERVICE = 20
 MAX_VALUE = 80
+ENV = "TaskTemplate.ContainerSpec.Env"
 
 # What the parts of a service spec are called in a compose file, longest prefix first.
 LABELS = (
     ("TaskTemplate.ContainerSpec.Labels.", "container label "),
     ("TaskTemplate.ContainerSpec.Image", "image"),
-    ("TaskTemplate.ContainerSpec.Env", "environment"),
+    (f"{ENV}.", "environment variable "),
     ("TaskTemplate.ContainerSpec.Command", "entrypoint"),
     ("TaskTemplate.ContainerSpec.Args", "command"),
     ("TaskTemplate.ContainerSpec.Mounts", "volumes"),
@@ -61,6 +62,11 @@ def _flatten(value: Any, path: str, out: dict[str, Any]) -> None:
             out[path] = {}
         for key, item in value.items():
             _flatten(item, f"{path}.{key}" if path else str(key), out)
+    elif path == ENV and isinstance(value, list):
+        # One entry per variable, so a change names the variable without showing its value.
+        for item in value:
+            name, _, rest = str(item).partition("=")
+            out[f"{path}.{name}"] = rest
     elif isinstance(value, list) and all(not isinstance(i, dict | list) for i in value):
         # Order of plain lists (env, args, constraints) rarely matters to anyone reading a diff.
         out[path] = sorted(str(i) for i in value)
@@ -83,6 +89,17 @@ def _differences(name: str, before: dict[str, Any], after: dict[str, Any]) -> li
     _flatten(after, "", new)
     lines = []
     for path in sorted(set(old) | set(new)):
+        if path.startswith(f"{ENV}."):
+            if old.get(path) != new.get(path):
+                change = (
+                    "changed"
+                    if path in old and path in new
+                    else "added"
+                    if path in new
+                    else "removed"
+                )
+                lines.append(f"{name}: {_label(path)} {change}")
+            continue
         if path in old and path in new:
             if old[path] != new[path]:
                 lines.append(

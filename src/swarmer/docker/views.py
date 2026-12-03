@@ -165,7 +165,8 @@ class Service(ServiceSummary):
     container_labels: dict[str, str]
     command: list[str] | None
     args: list[str] | None
-    env: list[str]
+    # None for users below editor: values often hold passwords and keys.
+    env: list[str] | None
     mounts: list[Mount]
     networks: list[NetworkRef]
     secrets: list[str]

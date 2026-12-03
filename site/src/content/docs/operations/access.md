@@ -28,7 +28,7 @@ groups, then give the groups a role, either on everything or on single stacks:
 | --- | --- |
 | viewer | See stacks, services, logs, and history. |
 | operator | Also deploy, approve, roll back, restart, and open terminals. |
-| editor | Also edit files and secrets. |
+| editor | Also edit files and secrets, and see services' environment variables. |
 | admin | Everything, including repositories and access. |
 
 Roles are checked on every request, including WebSocket connections for logs and terminals.

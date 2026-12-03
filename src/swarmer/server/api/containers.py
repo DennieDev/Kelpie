@@ -156,7 +156,8 @@ class ContainerInfo(BaseModel):
     exit_code: int | None
     image: str
     command: list[str]
-    env: list[str]
+    # None for users below editor on the stack: values often hold passwords and keys.
+    env: list[str] | None
     labels: dict[str, str]
     mounts: list[views.Mount]
     ports: list[views.Port]
@@ -557,9 +558,11 @@ async def container_info(
             with contextlib.suppress(AgentUnavailable, AgentError):
                 path = f"/containers/{located.container_id}"
                 _add_runtime(info, await agents.get(located.node_id, path))
-        return info
-    info = _compose_info(located)
-    _, info.node = await _host(reader)
+    else:
+        info = _compose_info(located)
+        _, info.node = await _host(reader)
+    if not access.can(Role.EDITOR, stack.id):
+        info.env = None
     return info
 
 

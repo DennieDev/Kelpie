@@ -19,6 +19,7 @@ from swarmer.server.deps import (
     ViewerAccess,
     current_user,
     get_reader,
+    has_service_role,
     require_service_role,
     service_stack,
     visible_stack_names,
@@ -65,7 +66,10 @@ async def service(service_id: str, reader: Reader, access: CurrentAccess, db: DB
     raw, networks = await asyncio.gather(reader.service(service_id), reader.networks())
     await require_service_role(db, access, Role.VIEWER, raw)
     names = {n["Id"]: n.get("Name", "") for n in networks}
-    return views.service(raw, names)
+    result = views.service(raw, names)
+    if not await has_service_role(db, access, Role.EDITOR, raw):
+        result.env = None
+    return result
 
 
 async def _node_names(reader: ClusterReader) -> dict[str, str]:

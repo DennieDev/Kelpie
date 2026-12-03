@@ -220,6 +220,29 @@ async def test_stack_roles_apply(world: World) -> None:
     assert response.status_code == 403
 
 
+async def test_environment_is_for_editors(world: World) -> None:
+    engine = create_async_engine(world.url)
+    async with async_sessionmaker(engine)() as db:
+        for name, role in (("vera", Role.OPERATOR), ("eddie", Role.EDITOR)):
+            user = User(username=name, password_hash=hash_password(PASSWORD))
+            db.add(user)
+            await db.flush()
+            db.add(RoleBinding(user_id=user.id, role=role, stack_id=world.blog))
+        await db.commit()
+    await engine.dispose()
+    path = f"/api/stacks/{world.blog}/containers/blog1"
+    admin = (await world.client.get(path)).json()
+    assert admin["env"]
+
+    await world.client.post("/api/auth/login", json={"username": "vera", "password": PASSWORD})
+    operator = (await world.client.get(path)).json()
+    assert operator["env"] is None
+    assert operator["command"] == admin["command"]
+
+    await world.client.post("/api/auth/login", json={"username": "eddie", "password": PASSWORD})
+    assert (await world.client.get(path)).json()["env"] == admin["env"]
+
+
 def row(name: str, running: int, desired: int | None, *containers: ContainerRow) -> ServiceRow:
     return ServiceRow(
         name=name,

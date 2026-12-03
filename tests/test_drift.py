@@ -57,9 +57,24 @@ def test_manual_changes_are_reported() -> None:
         "db: service was removed",
         "debug: service is not part of the deployed stack",
         "web: replicas changed from 2 to 5",
-        'web: environment changed from ["A=1", "B=2"] to ["A=1", "B=2", "DEBUG=1"]',
+        "web: environment variable DEBUG added",
         "web: image changed from nginx:1.27@sha256:aaa to nginx:1.28@sha256:bbb",
     ]
+
+
+def test_environment_values_stay_out_of_drift() -> None:
+    deployed = snapshot([service("web")], "shop")
+    changed = service("web")
+    changed["Spec"]["TaskTemplate"]["ContainerSpec"]["Env"] = ["A=hunter2", "C=3"]
+
+    drift = compare(deployed, [changed], "shop")
+
+    assert drift == [
+        "web: environment variable A changed",
+        "web: environment variable B removed",
+        "web: environment variable C added",
+    ]
+    assert not any("hunter2" in line or "=2" in line for line in drift)
 
 
 def test_labels_and_unknown_paths() -> None:

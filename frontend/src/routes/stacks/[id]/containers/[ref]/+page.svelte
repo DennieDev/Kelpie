@@ -175,23 +175,29 @@
 
 		<h2>
 			Environment
-			<button class="link small-link" onclick={() => (showEnv = !showEnv)}>
-				{showEnv ? 'hide values' : 'show values'}
-			</button>
+			{#if c.env}
+				<button class="link small-link" onclick={() => (showEnv = !showEnv)}>
+					{showEnv ? 'hide values' : 'show values'}
+				</button>
+			{/if}
 		</h2>
-		<table>
-			<tbody>
-				{#each c.env as line (line)}
-					{@const [key, ...rest] = line.split('=')}
-					<tr>
-						<td class="key"><code>{key}</code></td>
-						<td><code>{showEnv ? rest.join('=') : '••••••'}</code></td>
-					</tr>
-				{:else}
-					<tr><td class="muted">No variables.</td></tr>
-				{/each}
-			</tbody>
-		</table>
+		{#if c.env}
+			<table>
+				<tbody>
+					{#each c.env as line (line)}
+						{@const [key, ...rest] = line.split('=')}
+						<tr>
+							<td class="key"><code>{key}</code></td>
+							<td><code>{showEnv ? rest.join('=') : '••••••'}</code></td>
+						</tr>
+					{:else}
+						<tr><td class="muted">No variables.</td></tr>
+					{/each}
+				</tbody>
+			</table>
+		{:else}
+			<p class="muted">Environment variables are visible to editors of this stack.</p>
+		{/if}
 
 		{#if Object.keys(c.labels).length}
 			<h2>Labels</h2>

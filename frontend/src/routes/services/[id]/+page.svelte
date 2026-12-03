@@ -199,9 +199,13 @@
 
 	<h2>
 		Environment
-		<button class="link" onclick={() => (showEnv = !showEnv)}>{showEnv ? 'hide' : 'show'}</button>
+		{#if s.env}
+			<button class="link" onclick={() => (showEnv = !showEnv)}>{showEnv ? 'hide' : 'show'}</button>
+		{/if}
 	</h2>
-	{#if showEnv}
+	{#if !s.env}
+		<p class="muted">Environment variables are visible to editors of this stack.</p>
+	{:else if showEnv}
 		<pre class="panel">{s.env.join('\n') || 'No environment variables.'}</pre>
 	{/if}
 

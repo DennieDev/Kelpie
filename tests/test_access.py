@@ -145,6 +145,19 @@ async def test_stack_viewer_sees_only_their_services(app: httpx.AsyncClient, wor
     assert (await app.get("/api/nodes")).status_code == 403
 
 
+async def test_service_environment_is_for_editors(app: httpx.AsyncClient, world: World) -> None:
+    await world.user("vera", (Role.VIEWER, world.shop))
+    await world.user("eddie", (Role.EDITOR, world.shop))
+
+    await login(app, "vera")
+    service = (await app.get("/api/services/svc1")).json()
+    assert service["env"] is None
+    assert service["name"] == "shop_web"
+
+    await login(app, "eddie")
+    assert (await app.get("/api/services/svc1")).json()["env"] == ["MODE=prod"]
+
+
 async def test_viewer_cannot_deploy_and_is_audited(app: httpx.AsyncClient, world: World) -> None:
     viewer = await world.user("vera", (Role.VIEWER, world.shop))
     await login(app, "vera")

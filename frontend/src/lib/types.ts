@@ -187,7 +187,7 @@ export interface Service extends ServiceSummary {
 	container_labels: Record<string, string>;
 	command: string[] | null;
 	args: string[] | null;
-	env: string[];
+	env: string[] | null;
 	mounts: { type: string; source: string | null; target: string; read_only: boolean }[];
 	networks: { id: string; name: string | null; aliases: string[] }[];
 	secrets: string[];
@@ -568,7 +568,7 @@ export interface ContainerInfo {
 	exit_code: number | null;
 	image: string;
 	command: string[];
-	env: string[];
+	env: string[] | null;
 	labels: Record<string, string>;
 	mounts: Mount[];
 	ports: Port[];
