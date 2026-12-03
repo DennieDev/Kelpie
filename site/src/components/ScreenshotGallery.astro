@@ -41,14 +41,14 @@ const full = await Promise.all(
 							src={source(item.name, 'light')}
 							alt=""
 							widths={[480, 960]}
-							sizes="14rem"
+							sizes="16rem"
 						/>
 						<Image
 							class="dark-only"
 							src={source(item.name, 'dark')}
 							alt=""
 							widths={[480, 960]}
-							sizes="14rem"
+							sizes="16rem"
 						/>
 					</button>
 					<figcaption>{item.label}</figcaption>
@@ -123,7 +123,7 @@ const full = await Promise.all(
 	}
 	.row {
 		display: grid;
-		grid-template-columns: repeat(5, minmax(11rem, 1fr));
+		grid-template-columns: repeat(3, minmax(11rem, 1fr));
 		gap: 1rem;
 		overflow-x: auto;
 		scroll-snap-type: x mandatory;
