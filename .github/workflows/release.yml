@@ -95,7 +95,11 @@ jobs:
         run: |
           prerelease=false
           case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; esac
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+          # The annotated tag's message goes above the generated changelog.
+          git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          notes=$(git tag --list --format='%(contents)' "$GITHUB_REF_NAME")
+          [ "$notes" = "$GITHUB_REF_NAME" ] && notes=""
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "$notes" \
             --generate-notes --verify-tag --prerelease="$prerelease"
 
   site:
