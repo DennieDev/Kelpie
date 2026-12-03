@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { api, errorMessage } from '../api';
+	import { withEndpoint } from '../endpoint';
 	import { ago } from '../format';
 	import type { ContainerRow, ServiceRow, StackContainers } from '../types';
 	import Badge from './Badge.svelte';
@@ -8,12 +9,15 @@
 
 	let {
 		stackId,
+		endpoint = null,
 		data,
 		operator,
 		deploying = false,
 		onchange
 	}: {
 		stackId: string;
+		// The endpoint the stack deploys to; the service pages need it.
+		endpoint?: string | null;
 		data: StackContainers;
 		operator: boolean;
 		// A deployment of this stack is under way: every service is opened to follow it.
@@ -210,7 +214,11 @@
 					<td class="actions">
 						<span class="icons">
 							{#if s.service_id}
-								<a class="icon" href="/services/{s.service_id}" title="Service details">
+								<a
+									class="icon"
+									href={withEndpoint(`/services/${s.service_id}`, endpoint)}
+									title="Service details"
+								>
 									<Icon name="info" size={15} />
 								</a>
 							{/if}

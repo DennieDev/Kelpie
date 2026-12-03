@@ -2,12 +2,15 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Badge from '#lib/components/Badge.svelte';
+	import EndpointPicker from '#lib/components/EndpointPicker.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { ago, degraded, replicas } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { ServiceSummary } from '#lib/types.ts';
 
-	const services = poll<ServiceSummary[]>(() => '/services');
+	const endpoint = $derived(page.url.searchParams.get('endpoint'));
+	const services = poll<ServiceSummary[]>(() => withEndpoint('/services', endpoint));
 	let filter = $state(page.url.searchParams.get('stack') ?? '');
 
 	const visible = $derived(
@@ -18,7 +21,10 @@
 	);
 </script>
 
-<h1>Services</h1>
+<div class="page-header">
+	<h1>Services</h1>
+	<EndpointPicker />
+</div>
 <p><input class="filter" placeholder="Filter by name, stack or image" bind:value={filter} /></p>
 <Status loading={services.loading && !services.data} error={services.error} />
 
@@ -39,7 +45,7 @@
 			{#each visible as s (s.id)}
 				<tr>
 					<td>{s.stack ?? '–'}</td>
-					<td><a href="/services/{s.id}">{s.name}</a></td>
+					<td><a href={withEndpoint(`/services/${s.id}`, endpoint)}>{s.name}</a></td>
 					<td><code>{s.image}</code></td>
 					<td>{s.mode}</td>
 					<td>

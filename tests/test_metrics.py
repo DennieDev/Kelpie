@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import json
+import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -203,3 +205,37 @@ async def test_metrics_api(env: Env) -> None:
     assert host["node_id"] == "n1"
     assert host["stats"]["filesystems"][0]["percent"] == 40.0
     assert len(host["history"]) == 1
+
+
+class EndpointAgents(FlakyAgents):
+    node_id = "m1"
+
+
+async def test_collects_every_node_of_a_remote_swarm(env: Env) -> None:
+    endpoint_id = uuid.uuid4()
+    remote = EndpointAgents({"m1": set(), "w1": set(), "w2": set()})
+    # w2 runs no agent.
+    remote.unreachable.add("w2")
+    remote.responses["/stats"] = stats(("/", 40.0))
+    tunnel = SimpleNamespace(
+        endpoint_id=endpoint_id, name="edge-01", agents=remote, target=object()
+    )
+    metrics = Metrics(
+        env.app.state.sessionmaker,
+        env.app.state.notifier,
+        agents=lambda: None,
+        edge=cast(Any, SimpleNamespace(tunnels={endpoint_id: tunnel})),
+    )
+    await metrics.collect()
+    hosts = {h.key: h for h in metrics.snapshot()}
+    own, worker = hosts[f"endpoint:{endpoint_id}"], hosts[f"endpoint:{endpoint_id}:w1"]
+    assert len(hosts) == 2
+    assert (own.name, own.node_id, own.endpoint) == ("edge-01", "m1", "edge-01")
+    assert (worker.name, worker.node_id, worker.endpoint) == ("host-w1", "w1", "edge-01")
+
+    remote.responses["/stats"] = stats(("/", 95.0))
+    await metrics.collect()
+    assert sorted(await env.titles()) == [
+        "/ on edge-01 is 95% full",
+        "/ on host-w1 (edge-01) is 95% full",
+    ]

@@ -471,15 +471,19 @@ and can sit behind NAT. One Swarmer manages any number of them.
 - A stack picks its endpoint with `endpoint: <name>` in `swarmer.yaml`. Unknown names are shown
   as a configuration error on the stack. Moving a stack to another endpoint does not remove it
   from the old one.
+- On a remote Swarm, node agents can run on every node next to the edge agent, on an encrypted
+  overlay network, with a token they share with it. The edge agent finds them through Swarm DNS
+  and relays the streams the server opens for another node (`agent:<node ID>`) to them; it sends
+  the shared token in its hello, so the server's calls pass the node agents' check.
 - Endpoints that stacks still use can't be deleted. A disconnected endpoint fails deploys at the
   resolve stage and raises an `endpoint.disconnected` notification.
 
 The edge agent has Docker socket access, which is root on that host, and the server can use all
 of it. The key is what protects that: treat it like a root password for the host.
 
-Not yet done: browsing nodes, services, logs, and terminals of remote endpoints (the pages show
-`local` only), and per-node agents on remote Swarm clusters. Bind mount checks on a remote Swarm
-cover the manager the agent runs on.
+The cluster pages and their API take an `endpoint` query parameter naming a connected endpoint;
+without it they show `local`. Usage figures and disk alerts cover every node of a remote Swarm
+that runs an agent.
 
 ## Security notes
 

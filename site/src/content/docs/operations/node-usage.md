@@ -11,6 +11,8 @@ now and whether something just changed. A restart of the server clears it.
 - **A node's page** shows the same with a graph of the last hour, and every filesystem with its
   size and free space. The one that holds Docker's data root is marked.
 - **Endpoints** shows the same figures for each connected edge agent's host, under *details*.
+  On a Swarm endpoint with [node agents](/operations/endpoints/#swarm-clusters), every node
+  shows up on its Nodes page, under the endpoint picker.
 - **Overview** lists disks that are almost full.
 
 For long-term graphs and alerting on anything else, use a monitoring system such as Prometheus
@@ -55,6 +57,7 @@ sizes in `data`:
     "host": "node-2",
     "node_id": "x7k2...",
     "endpoint_id": null,
+    "endpoint": null,
     "path": "/var/lib/docker",
     "percent": 91.0,
     "total": 214748364800,
@@ -64,6 +67,9 @@ sizes in `data`:
   "at": "2026-12-02T16:04:49+00:00"
 }
 ```
+
+On a node of an endpoint, `endpoint` names it and the title adds it after the host, as in
+`/ on node-2 (edge-01) is 91% full`.
 
 Set `SWARMER_DISK_ALERT_PERCENT=0` to turn the alert off. Node and agent outages have their own
 events, `node.down` and `agent.unreachable`.

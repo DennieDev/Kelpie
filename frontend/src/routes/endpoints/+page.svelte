@@ -5,6 +5,7 @@
 	import HostUsage from '#lib/components/HostUsage.svelte';
 	import UsagePanel from '#lib/components/UsagePanel.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { ago } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
@@ -12,7 +13,7 @@
 
 	const endpoints = poll<Endpoint[]>(() => '/endpoints', 10_000, { topics: ['endpoints'] });
 	const metrics = poll<Metrics>(() => '/metrics', 30_000);
-	const host = (id: string) => metrics.data?.hosts.find((h) => h.endpoint_id === id);
+	const host = (id: string) => metrics.data?.hosts.find((h) => h.key === `endpoint:${id}`);
 	const threshold = $derived(metrics.data?.disk_alert_percent ?? 90);
 	let open = $state<string | undefined>();
 
@@ -73,6 +74,10 @@
 		<p class="muted">On a Swarm cluster, run this on a manager:</p>
 		<pre>{issued.swarm_command}</pre>
 		<p class="muted">
+			To check bind mounts on the other nodes as well, deploy the agent stack from the Endpoints
+			documentation instead.
+		</p>
+		<p class="muted">
 			The agent needs to reach Swarmer at the address in the key. Set
 			<code>SWARMER_PUBLIC_URL</code> if Swarmer is behind a proxy.
 		</p>
@@ -108,7 +113,15 @@
 						</td>
 						<td>
 							{e.hostname ?? '–'}
-							{#if e.swarm}<span class="muted">(Swarm manager)</span>{/if}
+							{#if e.swarm}
+								<span class="muted">(Swarm manager)</span>
+								{#if e.connected}
+									<div>
+										<a href={withEndpoint('/nodes', e.name)}>nodes</a> ·
+										<a href={withEndpoint('/services', e.name)}>services</a>
+									</div>
+								{/if}
+							{/if}
 						</td>
 						<td class="muted">
 							{e.docker_version ?? '–'}{#if e.agent_version}, agent {e.agent_version}{/if}

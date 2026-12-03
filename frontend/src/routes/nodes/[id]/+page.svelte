@@ -6,19 +6,23 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import UsagePanel from '#lib/components/UsagePanel.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { agentsMissing, bytes } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { DiskUsage, Metrics, Node, NodeImage, NodeVolume, VolumeFiles } from '#lib/types.ts';
 
 	const id = $derived(page.params.id ?? '');
-	const nodes = poll<Node[]>(() => '/nodes', 30_000);
+	const endpoint = $derived(page.url.searchParams.get('endpoint'));
+	const nodes = poll<Node[]>(() => withEndpoint('/nodes', endpoint), 30_000);
 	const node = $derived(nodes.data?.find((n) => n.id === id));
 
 	const metrics = poll<Metrics>(() => '/metrics', 30_000);
-	const host = $derived(metrics.data?.hosts.find((h) => h.node_id === id && !h.endpoint_id));
-	const disk = poll<DiskUsage>(() => `/nodes/${id}/disk`, 60_000);
-	const images = poll<NodeImage[]>(() => `/nodes/${id}/images`, 60_000);
-	const volumes = poll<NodeVolume[]>(() => `/nodes/${id}/volumes`, 60_000);
+	const host = $derived(
+		metrics.data?.hosts.find((h) => h.node_id === id && h.endpoint === (endpoint ?? null))
+	);
+	const disk = poll<DiskUsage>(() => withEndpoint(`/nodes/${id}/disk`, endpoint), 60_000);
+	const images = poll<NodeImage[]>(() => withEndpoint(`/nodes/${id}/images`, endpoint), 60_000);
+	const volumes = poll<NodeVolume[]>(() => withEndpoint(`/nodes/${id}/volumes`, endpoint), 60_000);
 
 	let browsing = $state<{ volume: string; files: VolumeFiles } | undefined>();
 	let browseError = $state<string | undefined>();
@@ -27,7 +31,10 @@
 		browseError = undefined;
 		try {
 			const files = await api.get<VolumeFiles>(
-				`/nodes/${id}/volumes/${encodeURIComponent(volume)}/files?path=${encodeURIComponent(path)}`
+				withEndpoint(
+					`/nodes/${id}/volumes/${encodeURIComponent(volume)}/files?path=${encodeURIComponent(path)}`,
+					endpoint
+				)
 			);
 			browsing = { volume, files };
 		} catch (e) {
@@ -46,11 +53,12 @@
 	}
 </script>
 
-<Crumbs items={[{ href: '/nodes', label: 'Nodes' }]} />
+<Crumbs items={[{ href: withEndpoint('/nodes', endpoint), label: 'Nodes' }]} />
 
 {#if node}
 	<h1>
 		{node.hostname}
+		{#if endpoint}<span class="muted">on {endpoint}</span>{/if}
 		<Badge value={node.state} />
 		<Badge value={node.availability} />
 	</h1>

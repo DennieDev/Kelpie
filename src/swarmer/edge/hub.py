@@ -11,8 +11,9 @@ import contextlib
 import logging
 import os
 import shutil
+import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -23,10 +24,23 @@ import aiodocker
 import httpx
 from websockets.asyncio.client import ClientConnection, unix_connect
 
-from swarmer.agents.pool import TIMEOUT, Agent, AgentError, Agents, AgentUnavailable
+from swarmer.agents.pool import (
+    CACHE_SECONDS,
+    NODE_ID,
+    TIMEOUT,
+    Agent,
+    AgentError,
+    Agents,
+    AgentUnavailable,
+)
 from swarmer.deploy.cli import DockerCli, SubprocessDockerCli
-from swarmer.docker.client import AiodockerReader, ClusterReader
-from swarmer.edge.mux import Mux, Receive, Send, pipe
+from swarmer.docker.client import (
+    AiodockerReader,
+    ClusterReader,
+    DockerUnavailable,
+    NotSwarmManager,
+)
+from swarmer.edge.mux import NODE_TARGET, Mux, Receive, Send, pipe
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +53,7 @@ class Target:
     cli: DockerCli
     reader: ClusterReader | None
     agents: Agents | None
+    endpoint_id: uuid.UUID | None = None
 
 
 class EndpointOffline(Exception):
@@ -46,20 +61,26 @@ class EndpointOffline(Exception):
 
 
 class TunnelAgents:
-    """The single agent at the far end of a tunnel, whatever node ID it is asked for."""
+    """The agents at the far end of a tunnel.
 
-    def __init__(self, socket: Path, token: str) -> None:
+    The edge agent answers for its own node, and for any node of a host that isn't in a Swarm.
+    Calls for other nodes of a Swarm are relayed to the agents running there, if there are any.
+    """
+
+    def __init__(
+        self, socket: Path, token: str, node_socket: Callable[[str], Awaitable[Path]]
+    ) -> None:
         self.socket = socket
         self.token = token
+        self.node_socket = node_socket
         self.node_id: str | None = None
         self.hostname: str | None = None
         self.version: str | None = None
-        self.http = httpx.AsyncClient(
-            base_url="http://agent",
-            transport=httpx.AsyncHTTPTransport(uds=str(socket)),
-            timeout=TIMEOUT,
-            headers=self._headers(),
-        )
+        self.reader: ClusterReader | None = None
+        self._clients: dict[Path, httpx.AsyncClient] = {}
+        self._cache: list[Agent] = []
+        self._cached_at = 0.0
+        self._lock = asyncio.Lock()
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.token}"}
@@ -68,14 +89,70 @@ class TunnelAgents:
     def enabled(self) -> bool:
         return True
 
-    async def list(self, refresh: bool = False) -> list[Agent]:
-        return [Agent("edge", self.node_id, self.hostname, self.version)]
+    def _own(self, node_id: str) -> bool:
+        return self.node_id is None or node_id == self.node_id
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    async def _socket(self, node_id: str) -> Path:
+        if self._own(node_id):
+            return self.socket
+        if not NODE_ID.match(node_id):
+            raise AgentUnavailable(f"No agent is reachable on node {node_id}.")
+        return await self.node_socket(node_id)
+
+    def _client(self, socket: Path) -> httpx.AsyncClient:
+        if (client := self._clients.get(socket)) is None:
+            client = self._clients[socket] = httpx.AsyncClient(
+                base_url="http://agent",
+                transport=httpx.AsyncHTTPTransport(uds=str(socket)),
+                timeout=TIMEOUT,
+                headers=self._headers(),
+            )
+        return client
+
+    async def _probe(self, node: Mapping[str, Any]) -> Agent:
+        node_id = str(node["ID"])
+        hostname = node.get("Description", {}).get("Hostname") or None
+        url = f"edge:{node_id}"
         try:
-            response = await self.http.request(method, path, **kwargs)
+            data = await self.get(node_id, "/info")
+        except (AgentUnavailable, AgentError) as exc:
+            return Agent(url, node_id, hostname, None, error=str(exc))
+        return Agent(url, data.get("node_id") or node_id, data.get("hostname"), data.get("version"))
+
+    async def list(self, refresh: bool = False) -> list[Agent]:
+        own = Agent("edge", self.node_id, self.hostname, self.version)
+        if self.node_id is None or self.reader is None:
+            return [own]
+        async with self._lock:
+            if refresh or time.monotonic() - self._cached_at > CACHE_SECONDS:
+                try:
+                    nodes = await self.reader.nodes()
+                except (DockerUnavailable, NotSwarmManager):
+                    nodes = []
+                others = [
+                    n
+                    for n in nodes
+                    if n.get("ID")
+                    and n["ID"] != self.node_id
+                    and n.get("Status", {}).get("State") == "ready"
+                ]
+                found = await asyncio.gather(*(self._probe(n) for n in others))
+                self._cache = [own, *sorted(found, key=lambda a: a.hostname or "")]
+                self._cached_at = time.monotonic()
+            return self._cache
+
+    async def _request(self, method: str, node_id: str, path: str, **kwargs: Any) -> Any:
+        socket = await self._socket(node_id)
+        try:
+            response = await self._client(socket).request(method, path, **kwargs)
         except httpx.HTTPError as exc:
-            raise AgentUnavailable(f"Agent on {self.hostname or 'the endpoint'}: {exc}") from exc
+            if self._own(node_id):
+                raise AgentUnavailable(
+                    f"Agent on {self.hostname or 'the endpoint'}: {exc}"
+                ) from exc
+            raise AgentUnavailable(
+                f"No agent answers on node {node_id}. Run agents on every node of the endpoint."
+            ) from exc
         if response.is_error:
             try:
                 detail = response.json().get("detail", response.text)
@@ -85,15 +162,15 @@ class TunnelAgents:
         return response.json()
 
     async def get(self, node_id: str, path: str, params: dict[str, Any] | None = None) -> Any:
-        return await self._request("GET", path, params=params)
+        return await self._request("GET", node_id, path, params=params)
 
     async def post(self, node_id: str, path: str, body: Any) -> Any:
-        return await self._request("POST", path, json=body)
+        return await self._request("POST", node_id, path, json=body)
 
     @asynccontextmanager
     async def websocket(self, node_id: str, path: str) -> AsyncIterator[ClientConnection]:
         async with unix_connect(
-            str(self.socket),
+            str(await self._socket(node_id)),
             f"ws://agent{path}",
             additional_headers=self._headers(),
             open_timeout=TIMEOUT,
@@ -102,7 +179,9 @@ class TunnelAgents:
             yield ws
 
     async def close(self) -> None:
-        await self.http.aclose()
+        for client in self._clients.values():
+            await client.aclose()
+        self._clients.clear()
 
 
 class Tunnel:
@@ -122,9 +201,11 @@ class Tunnel:
         self.docker_socket = directory / "docker.sock"
         self.agent_socket = directory / "agent.sock"
         self._servers: list[asyncio.Server] = []
+        self._node_sockets: dict[str, Path] = {}
+        self._node_lock = asyncio.Lock()
         self._runner: asyncio.Task[None] | None = None
         self._docker: aiodocker.Docker | None = None
-        self.agents = TunnelAgents(self.agent_socket, agent_token)
+        self.agents = TunnelAgents(self.agent_socket, agent_token, self.node_socket)
         self.command_timeout = command_timeout
         self.target: Target | None = None
 
@@ -132,22 +213,38 @@ class Tunnel:
     def docker_host(self) -> str:
         return f"unix://{self.docker_socket}"
 
+    async def _listen(self, target: str, path: Path) -> None:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+        server = await asyncio.start_unix_server(partial(self._serve, target), path=path)
+        os.chmod(path, 0o600)
+        self._servers.append(server)
+
     async def start(self, receive: Receive) -> Target:
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for target, path in (("docker", self.docker_socket), ("agent", self.agent_socket)):
-            path.unlink(missing_ok=True)
-            server = await asyncio.start_unix_server(partial(self._serve, target), path=path)
-            os.chmod(path, 0o600)
-            self._servers.append(server)
+        await self._listen("docker", self.docker_socket)
+        await self._listen("agent", self.agent_socket)
         self._runner = asyncio.create_task(self.mux.run(receive), name=f"edge-{self.name}")
         self._docker = aiodocker.Docker(url=self.docker_host)
+        reader = AiodockerReader(self._docker)
+        self.agents.reader = reader
         self.target = Target(
             self.name,
             SubprocessDockerCli(self.docker_host, self.command_timeout),
-            AiodockerReader(self._docker),
+            reader,
             self.agents,
+            self.endpoint_id,
         )
         return self.target
+
+    async def node_socket(self, node_id: str) -> Path:
+        """A local socket whose connections reach the agent on another node of the Swarm."""
+        async with self._node_lock:
+            if (path := self._node_sockets.get(node_id)) is None:
+                path = self.directory / f"n-{node_id}.sock"
+                await self._listen(NODE_TARGET + node_id, path)
+                self._node_sockets[node_id] = path
+            return path
 
     async def _serve(
         self, target: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -184,6 +281,9 @@ class EdgeHub:
 
     def get(self, endpoint_id: uuid.UUID) -> Tunnel | None:
         return self.tunnels.get(endpoint_id)
+
+    def by_name(self, name: str) -> Tunnel | None:
+        return next((t for t in self.tunnels.values() if t.name == name), None)
 
     async def open(
         self, endpoint_id: uuid.UUID, name: str, send: Send, receive: Receive, agent_token: str

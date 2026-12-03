@@ -7,20 +7,22 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import LogViewer from '#lib/components/LogViewer.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { ago, shortId } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import { canSomewhere } from '#lib/session.svelte.ts';
 	import type { Service, Task } from '#lib/types.ts';
 
 	const id = $derived(page.params.id ?? '');
-	const task = poll<Task>(() => `/tasks/${id}`, 10_000);
+	const endpoint = $derived(page.url.searchParams.get('endpoint'));
+	const task = poll<Task>(() => withEndpoint(`/tasks/${id}`, endpoint), 10_000);
 
 	let serviceName = $state<string | undefined>();
 	$effect(() => {
 		const serviceId = task.data?.service_id;
 		if (!serviceId) return;
 		api
-			.get<Service>(`/services/${serviceId}`)
+			.get<Service>(withEndpoint(`/services/${serviceId}`, endpoint))
 			.then((s) => (serviceName = s.name))
 			.catch(() => (serviceName = undefined));
 	});
@@ -32,8 +34,8 @@
 	{@const t = task.data}
 	<Crumbs
 		items={[
-			{ href: '/services', label: 'Services' },
-			{ href: `/services/${t.service_id}`, label: serviceName ?? 'Service' }
+			{ href: withEndpoint('/services', endpoint), label: 'Services' },
+			{ href: withEndpoint(`/services/${t.service_id}`, endpoint), label: serviceName ?? 'Service' }
 		]}
 	/>
 	<div class="page-header">
@@ -43,14 +45,14 @@
 		</h1>
 		{#if t.state === 'running' && canSomewhere('operator')}
 			<div class="toolbar">
-				<a class="button" href="/tasks/{t.id}/terminal"><Icon name="console" size={14} />Terminal</a>
+				<a class="button" href={withEndpoint(`/tasks/${t.id}/terminal`, endpoint)}><Icon name="console" size={14} />Terminal</a>
 			</div>
 		{/if}
 	</div>
 	<div class="panel">
 		<dl class="kv">
 			<dt>Node</dt>
-			<dd>{#if t.node_id}<a href="/nodes/{t.node_id}">{t.node ?? t.node_id}</a>{:else}–{/if}</dd>
+			<dd>{#if t.node_id}<a href={withEndpoint(`/nodes/${t.node_id}`, endpoint)}>{t.node ?? t.node_id}</a>{:else}–{/if}</dd>
 			<dt>Container</dt>
 			<dd><code>{shortId(t.container_id)}</code></dd>
 			<dt>Image</dt>
@@ -66,7 +68,7 @@
 
 	<h2>Container logs</h2>
 	{#if t.container_id}
-		<LogViewer source={`/tasks/${t.id}`} />
+		<LogViewer source={`/tasks/${t.id}`} {endpoint} />
 	{:else}
 		<p class="muted">This task has no container.</p>
 	{/if}

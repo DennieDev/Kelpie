@@ -17,7 +17,8 @@ docker run -d --name swarmer-agent --restart always \
   -e SWARMER_EDGE_KEY=... ghcr.io/denniedev/swarmer:latest agent
 ```
 
-On a Swarm cluster, run it as a service on a manager instead.
+On a Swarm cluster, run it as a service on a manager instead, or deploy it with agents on every
+node as described under [Swarm clusters](#swarm-clusters).
 
 The key holds the server URL, the endpoint's ID, and a secret. Swarmer only stores a hash of the
 secret. Generating a new key disconnects the agent that uses the old one.
@@ -31,6 +32,69 @@ The edge agent has full access to the host's Docker socket, which is root on tha
 server can use all of it. Treat the key like a root password for the host.
 :::
 
+## Swarm clusters
+
+A single edge agent sees the Docker socket and filesystem of the manager it runs on. To check bind
+mounts on the other nodes too, run Swarmer's node agent on every node next to it, the same way
+Swarmer's own stack does. The edge agent finds them through Swarm DNS and relays the server's
+calls to them, so they still need no open ports.
+
+Create two secrets on a manager, the key and a token the agents share:
+
+```sh
+printf '%s' 'KEY FROM THE ENDPOINT PAGE' | docker secret create swarmer_edge_key -
+openssl rand -hex 32 | docker secret create swarmer_agent_token -
+```
+
+Then deploy this stack:
+
+```yaml title="swarmer-agent.yml"
+services:
+  edge:
+    image: ghcr.io/denniedev/swarmer:latest
+    command: agent
+    environment:
+      SWARMER_AGENT_DNS: tasks.agent
+    secrets: [swarmer_edge_key, swarmer_agent_token]
+    deploy:
+      placement:
+        constraints: [node.role == manager]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /:/host:ro
+    networks: [agents]
+
+  agent:
+    image: ghcr.io/denniedev/swarmer:latest
+    command: agent
+    secrets: [swarmer_agent_token]
+    deploy:
+      mode: global
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /:/host:ro
+    networks: [agents]
+
+networks:
+  agents:
+    driver: overlay
+    driver_opts:
+      encrypted: "true"
+
+secrets:
+  swarmer_edge_key:
+    external: true
+  swarmer_agent_token:
+    external: true
+```
+
+```sh
+docker stack deploy -c swarmer-agent.yml swarmer-agent
+```
+
+Remove an edge agent you started with `docker service create` first: a key serves one agent at a
+time, and a second one takes the connection over from the first.
+
 ## Using it
 
 Point a stack at the endpoint in its `swarmer.yaml`:
@@ -43,7 +107,9 @@ On a host that isn't a Swarm manager the stack is a Compose project; on a Swarm 
 Swarm stack, unless `type` says otherwise.
 
 Deploys, validation, drift checks, and restarts run against the endpoint exactly as they do
-locally. An unknown endpoint name shows as a configuration error on the stack. Moving a stack to
+locally. On a Swarm endpoint, the Nodes, Services, Networks, Secrets, and Configs pages have an
+endpoint picker, and task logs and terminals work as they do for `local`; logs and terminals on
+nodes other than the edge agent's need the [node agents](#swarm-clusters). An unknown endpoint name shows as a configuration error on the stack. Moving a stack to
 another endpoint doesn't remove it from the old one.
 
 A Compose project on `local` runs on the manager the Swarmer server runs on. With more than one
@@ -56,9 +122,7 @@ resolve stage, and Swarmer sends an `endpoint.disconnected` notification.
 
 ## Limits
 
-- The Nodes, Services, logs, and terminal pages only show `local` so far. CPU, memory, and disk
-  usage of an endpoint's host are on the Endpoints page.
-- Remote Swarm clusters have one agent, on the manager it runs on. Bind mount checks there only
-  cover that node.
+- On a remote Swarm without agents on the other nodes, pre-flight warns that it couldn't check bind
+  mounts on those nodes.
 - Keep edge agents on the same version as the server. On upgrade, start them again with the new
   image tag.

@@ -13,6 +13,7 @@ function host(overrides: Partial<HostMetrics> = {}): HostMetrics {
 		name: 'node-1',
 		node_id: 'n1',
 		endpoint_id: null,
+		endpoint: null,
 		at: now,
 		error: null,
 		stats: {

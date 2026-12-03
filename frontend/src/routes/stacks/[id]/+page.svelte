@@ -357,6 +357,7 @@
 		{#if containers.data}
 			<StackServices
 				stackId={s.id}
+				endpoint={s.endpoint}
 				data={containers.data}
 				operator={can('operator', s.id)}
 				onchange={containers.refresh}

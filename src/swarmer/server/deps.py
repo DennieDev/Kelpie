@@ -16,7 +16,9 @@ from swarmer.auth.tokens import resolve_token
 from swarmer.config import Settings
 from swarmer.docker.client import ClusterReader, DockerUnavailable, NotFound
 from swarmer.docker.views import STACK_LABEL
+from swarmer.edge.hub import Target
 from swarmer.models import ApiToken, Role, Stack, User
+from swarmer.stacks.settings import LOCAL_ENDPOINT
 
 
 def get_settings(conn: HTTPConnection) -> Settings:
@@ -90,8 +92,26 @@ async def current_user(principal: CurrentPrincipal) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def get_target(conn: HTTPConnection) -> Target:
+    """The Swarm Swarmer runs on, or the endpoint the `endpoint` query parameter names."""
+    name = conn.query_params.get("endpoint") or LOCAL_ENDPOINT
+    if name == LOCAL_ENDPOINT:
+        local: Target = conn.app.state.targets(None)
+        return local
+    tunnel = conn.app.state.edge.by_name(name)
+    if tunnel is None or tunnel.target is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, f"Endpoint {name} is not connected."
+        )
+    target: Target = tunnel.target
+    return target
+
+
+TargetDep = Annotated[Target, Depends(get_target)]
+
+
 def get_reader(conn: HTTPConnection) -> ClusterReader:
-    reader: ClusterReader | None = conn.app.state.docker
+    reader = get_target(conn).reader
     if reader is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "No Docker connection configured.")
     return reader

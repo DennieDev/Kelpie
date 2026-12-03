@@ -1,18 +1,26 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import Badge from '#lib/components/Badge.svelte';
+	import EndpointPicker from '#lib/components/EndpointPicker.svelte';
 	import HostUsage from '#lib/components/HostUsage.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { Metrics, Node } from '#lib/types.ts';
 
-	const nodes = poll<Node[]>(() => '/nodes');
+	const endpoint = $derived(page.url.searchParams.get('endpoint'));
+	const nodes = poll<Node[]>(() => withEndpoint('/nodes', endpoint));
 	const metrics = poll<Metrics>(() => '/metrics', 30_000);
-	const host = (id: string) => metrics.data?.hosts.find((h) => h.node_id === id && !h.endpoint_id);
+	const host = (id: string) =>
+		metrics.data?.hosts.find((h) => h.node_id === id && h.endpoint === (endpoint ?? null));
 	const threshold = $derived(metrics.data?.disk_alert_percent ?? 90);
 </script>
 
-<h1>Nodes</h1>
+<div class="page-header">
+	<h1>Nodes</h1>
+	<EndpointPicker />
+</div>
 <Status loading={nodes.loading && !nodes.data} error={nodes.error} />
 
 {#if nodes.data}
@@ -32,7 +40,7 @@
 		<tbody>
 			{#each nodes.data as n (n.id)}
 				<tr>
-					<td class="nowrap"><a href="/nodes/{n.id}">{n.hostname}</a></td>
+					<td class="nowrap"><a href={withEndpoint(`/nodes/${n.id}`, endpoint)}>{n.hostname}</a></td>
 					<td>
 						<span class="badges">
 							{n.role}

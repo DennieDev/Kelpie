@@ -1,13 +1,20 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+	import { page } from '$app/state';
+	import EndpointPicker from '#lib/components/EndpointPicker.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { Network } from '#lib/types.ts';
 
-	const networks = poll<Network[]>(() => '/networks', 30_000);
+	const endpoint = $derived(page.url.searchParams.get('endpoint'));
+	const networks = poll<Network[]>(() => withEndpoint('/networks', endpoint), 30_000);
 </script>
 
-<h1>Networks</h1>
+<div class="page-header">
+	<h1>Networks</h1>
+	<EndpointPicker />
+</div>
 <Status loading={networks.loading && !networks.data} error={networks.error} />
 
 {#if networks.data}

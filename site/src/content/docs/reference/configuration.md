@@ -82,5 +82,5 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `AGENT_PORT` | `9001` | Port agents listen on. |
 | `AGENT_DNS` | none | Swarm DNS name that resolves to every agent task: `tasks.agent` in the example stack. |
 | `AGENT_URLS` | none | A fixed comma-separated list of agent URLs, instead of `AGENT_DNS`. |
-| `EDGE_KEY` | none | On an edge agent: the key from the endpoint's page. The agent then connects out to the server instead of listening. |
+| `EDGE_KEY` | none | On an edge agent: the key from the endpoint's page. The agent then connects out to the server instead of listening. With `AGENT_TOKEN` and `AGENT_DNS` or `AGENT_URLS` set too, it relays calls for other nodes of its Swarm to the agents there. |
 | `HOST_ROOT` | `/host` | Where the agent sees the host's root filesystem, mounted read-only. |

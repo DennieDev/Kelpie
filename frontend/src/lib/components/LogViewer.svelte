@@ -3,9 +3,10 @@
 	import { agentsMissing } from '../format';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { api, websocketUrl } from '../api';
+	import { withEndpoint } from '../endpoint';
 
 	// `source` is an API path such as /services/<id> or /tasks/<id>; logs live under it.
-	let { source }: { source: string } = $props();
+	let { source, endpoint = null }: { source: string; endpoint?: string | null } = $props();
 
 	// The server refuses more than this.
 	const MAX_LINES = 10_000;
@@ -38,7 +39,7 @@
 		error = undefined;
 		try {
 			const result = await api.get<{ lines: string[] }>(
-				`${source}/logs?tail=${tail}`
+				withEndpoint(`${source}/logs?tail=${tail}`, endpoint)
 			);
 			lines = result.lines;
 			pinned = true;
@@ -55,7 +56,9 @@
 		error = undefined;
 		following = true;
 		pinned = true;
-		socket = new WebSocket(websocketUrl(`${source}/logs/follow?tail=${tail}`));
+		socket = new WebSocket(
+			websocketUrl(withEndpoint(`${source}/logs/follow?tail=${tail}`, endpoint))
+		);
 		socket.onmessage = (event: MessageEvent<string>) => {
 			const parts = (partial + event.data).split('\n');
 			partial = parts.pop() ?? '';
@@ -92,7 +95,7 @@
 	// actually changes, or an open log stream would be dropped every poll.
 	let loadedFor: string | undefined;
 	$effect(() => {
-		const id = source;
+		const id = withEndpoint(source, endpoint);
 		if (id === loadedFor) return;
 		loadedFor = id;
 		untrack(follow);

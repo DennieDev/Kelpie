@@ -3,7 +3,7 @@ import asyncio
 import contextlib
 import json
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,10 +15,13 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 
 from swarmer.agent.app import create_app as create_agent_app
+from swarmer.agents.pool import AgentPool
+from swarmer.deploy.preflight import preflight
 from swarmer.edge.agent import EdgeAgent
-from swarmer.edge.hub import EndpointOffline
+from swarmer.edge.hub import EndpointOffline, Tunnel
 from swarmer.edge.keys import EdgeKey, hash_secret, parse_token
 from swarmer.edge.mux import Mux, Stream, StreamReset
+from swarmer.models import StackType
 from swarmer.server.app import create_app
 from tests.conftest import make_settings
 from tests.fakes import FakeReader
@@ -117,8 +120,15 @@ async def test_mux_carries_streams_both_ways() -> None:
 class FakeDocker:
     """Answers HTTP requests on a unix socket the way the Docker API would, for a few paths."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self,
+        path: Path,
+        info: dict[str, Any] = DOCKER_INFO,
+        nodes: list[dict[str, Any]] | None = None,
+    ) -> None:
         self.path = path
+        self.info = info
+        self.nodes = nodes
         self.requests: list[str] = []
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -135,7 +145,9 @@ class FakeDocker:
                 if path.endswith("/version"):
                     status, body = 200, {"ApiVersion": "1.47", "Version": "28.5.0"}
                 elif path.endswith("/info"):
-                    status, body = 200, DOCKER_INFO
+                    status, body = 200, self.info
+                elif path.endswith("/nodes") and self.nodes is not None:
+                    status, body = 200, self.nodes
                 else:
                     status, body = 404, {"message": "not here"}
                 payload = json.dumps(body).encode()
@@ -161,6 +173,106 @@ async def stop(server: uvicorn.Server, task: asyncio.Task[None]) -> None:
         await asyncio.wait_for(task, 10)
 
 
+class SwarmNode(FakeNode):
+    def __init__(self, host: Path, node_id: str, name: str) -> None:
+        super().__init__(host)
+        self.node_id = node_id
+        self.name = name
+
+    async def info(self) -> Mapping[str, Any]:
+        return {"Name": self.name, "Swarm": {"NodeID": self.node_id}}
+
+
+def swarm_node(node_id: str, hostname: str, role: str = "worker") -> dict[str, Any]:
+    return {
+        "ID": node_id,
+        "Description": {"Hostname": hostname},
+        "Spec": {"Role": role, "Availability": "active", "Labels": {}},
+        "Status": {"State": "ready"},
+    }
+
+
+async def test_tunnel_reaches_the_agent_on_every_swarm_node(tmp_path: Path) -> None:
+    token = "shared-token"
+    docker = FakeDocker(
+        tmp_path / "docker.sock",
+        info={"Name": "manager-1", "Swarm": {"NodeID": "m1", "ControlAvailable": True}},
+        nodes=[
+            swarm_node("m1", "manager-1", "manager"),
+            swarm_node("w1", "worker-1"),
+            swarm_node("w2", "worker-2"),
+        ],
+    )
+    docker_server = await asyncio.start_unix_server(docker.handle, path=docker.path)
+    manager_host, worker_host = tmp_path / "manager", tmp_path / "worker"
+    (manager_host / "srv" / "www").mkdir(parents=True)
+    worker_host.mkdir()
+
+    worker_settings = make_settings(agent_token=SecretStr(token), host_root=worker_host)
+    worker_api, worker_task = await serve(
+        create_agent_app(worker_settings, node=SwarmNode(worker_host, "w1", "worker-1")),
+        host="127.0.0.1",
+        port=0,
+    )
+    worker_port = worker_api.servers[0].sockets[0].getsockname()[1]
+    # w2 runs no agent.
+    edge_settings = make_settings(
+        agent_token=SecretStr(token),
+        agent_urls=f"http://127.0.0.1:{worker_port}",
+        host_root=manager_host,
+        docker_host=f"unix://{docker.path}",
+    )
+    agent_socket = tmp_path / "agent.sock"
+    edge_api, edge_task = await serve(
+        create_agent_app(edge_settings, node=SwarmNode(manager_host, "m1", "manager-1")),
+        uds=str(agent_socket),
+    )
+    nodes = AgentPool(edge_settings)
+    key = EdgeKey("https://swarmer.example.com", uuid.uuid4(), "s3cret")
+    edge = EdgeAgent(edge_settings, key, agent_socket, token, nodes)
+
+    to_agent: asyncio.Queue[bytes | None] = asyncio.Queue()
+    to_server: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+    async def send_to_agent(data: bytes) -> None:
+        await to_agent.put(data)
+
+    async def send_to_server(data: bytes) -> None:
+        await to_server.put(data)
+
+    tunnel = Tunnel(key.endpoint_id, "edge-01", tmp_path / "t", send_to_agent, token, 10.0)
+    target = await tunnel.start(to_server.get)
+    tunnel.agents.node_id, tunnel.agents.hostname = "m1", "manager-1"
+    agent_side = asyncio.create_task(Mux(send_to_server, on_open=edge._open).run(to_agent.get))
+    try:
+        agents = await tunnel.agents.list()
+        assert [(a.node_id, a.hostname, a.error is None) for a in agents] == [
+            ("m1", "manager-1", True),
+            ("w1", "worker-1", True),
+            ("w2", "worker-2", False),
+        ]
+
+        assert target.reader is not None
+        config = {
+            "services": {
+                "web": {"image": "nginx", "volumes": [{"type": "bind", "source": "/srv/www"}]}
+            }
+        }
+        report = await preflight(config, StackType.SWARM, "app", target.reader, target.agents)
+        assert report.errors == ["app_web: bind mount source /srv/www does not exist on worker-1."]
+        [warning] = report.warnings
+        assert warning.startswith("Could not check mounts on worker-2: No agent answers")
+    finally:
+        await to_agent.put(None)
+        await to_server.put(None)
+        await asyncio.gather(agent_side, tunnel.wait())
+        await tunnel.close()
+        await nodes.close()
+        docker_server.close()
+        await stop(edge_api, edge_task)
+        await stop(worker_api, worker_task)
+
+
 @dataclass
 class World:
     app: FastAPI
@@ -168,9 +280,14 @@ class World:
     base_url: str
     tmp: Path
 
-    async def start_agent(self, key: str) -> asyncio.Task[None]:
+    async def start_agent(
+        self,
+        key: str,
+        info: dict[str, Any] = DOCKER_INFO,
+        nodes: list[dict[str, Any]] | None = None,
+    ) -> asyncio.Task[None]:
         """An edge agent with a fake Docker socket and the real agent API on a unix socket."""
-        docker = FakeDocker(self.tmp / "docker.sock")
+        docker = FakeDocker(self.tmp / "docker.sock", info, nodes)
         docker_server = await asyncio.start_unix_server(docker.handle, path=docker.path)
         host = self.tmp / "host"
         (host / "srv" / "www").mkdir(parents=True, exist_ok=True)
@@ -317,6 +434,39 @@ async def test_wrong_key_is_refused(world: World) -> None:
     try:
         await asyncio.sleep(1.5)
         assert (await endpoint(world, edge["endpoint"]["id"]))["connected"] is False
+    finally:
+        agent.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await agent
+
+
+@pytest.mark.postgres
+async def test_cluster_pages_show_an_endpoint(world: World) -> None:
+    created = (await world.api.post("/api/endpoints", json={"name": "edge-01"})).json()
+    agent = await world.start_agent(
+        created["key"],
+        info={"Name": "manager-1", "Swarm": {"NodeID": "m1", "ControlAvailable": True}},
+        nodes=[swarm_node("m1", "manager-1", "manager"), swarm_node("w1", "worker-1")],
+    )
+    try:
+
+        async def connected() -> bool:
+            return bool((await endpoint(world, created["endpoint"]["id"]))["connected"])
+
+        await until(connected)
+        remote = await world.api.get("/api/nodes", params={"endpoint": "edge-01"})
+        assert remote.status_code == 200, remote.text
+        assert [n["hostname"] for n in remote.json()] == ["manager-1", "worker-1"]
+        local = await world.api.get("/api/nodes", params={"endpoint": "local"})
+        assert [n["hostname"] for n in local.json()] != ["manager-1", "worker-1"]
+
+        disk = await world.api.get("/api/nodes/m1/disk", params={"endpoint": "edge-01"})
+        assert disk.status_code == 200, disk.text
+        assert disk.json()["images"]["count"] == 2
+
+        missing = await world.api.get("/api/nodes", params={"endpoint": "edge-02"})
+        assert missing.status_code == 503
+        assert missing.json()["detail"] == "Endpoint edge-02 is not connected."
     finally:
         agent.cancel()
         with contextlib.suppress(asyncio.CancelledError):

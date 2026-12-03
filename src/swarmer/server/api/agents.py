@@ -27,6 +27,7 @@ from swarmer.server.deps import (
     ViewerAccess,
     current_user,
     get_reader,
+    get_target,
     refuse_token_terminal,
     require_service_role,
     task_name,
@@ -55,7 +56,9 @@ class AgentsOut(BaseModel):
 
 
 def get_agents(conn: HTTPConnection) -> Agents:
-    agents: Agents = conn.app.state.agents
+    agents = get_target(conn).agents
+    if agents is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "No agents configured.")
     return agents
 
 

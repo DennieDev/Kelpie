@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 
 from swarmer.auth.access import Access
-from swarmer.deploy.cli import DockerCli
 from swarmer.docker.views import STACK_LABEL
 from swarmer.edge.hub import EndpointOffline, Target
 from swarmer.locks import try_lock
@@ -15,6 +14,7 @@ from swarmer.server.deps import (
     DB,
     CurrentAccess,
     Reader,
+    TargetDep,
     current_user,
     require_service_role,
     service_stack,
@@ -23,11 +23,6 @@ from swarmer.server.deps import (
 router = APIRouter(prefix="/api", tags=["restart"], dependencies=[Depends(current_user)])
 
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
-
-
-def _cli(request: Request) -> DockerCli:
-    cli: DockerCli = request.app.state.pipeline.cli
-    return cli
 
 
 async def _finish(
@@ -53,7 +48,7 @@ async def _finish(
 
 @router.post("/services/{service_id}/restart", status_code=status.HTTP_204_NO_CONTENT)
 async def restart_service(
-    service_id: str, request: Request, reader: Reader, db: DB, access: CurrentAccess
+    service_id: str, target: TargetDep, reader: Reader, db: DB, access: CurrentAccess
 ) -> None:
     """Replace the service's tasks with fresh ones, keeping its spec."""
     raw = await reader.service(service_id)
@@ -61,10 +56,16 @@ async def restart_service(
     name = raw["Spec"]["Name"]
     stack_name = service_stack(raw)
     stack_id = (
-        await db.scalar(select(Stack.id).where(Stack.name == stack_name)) if stack_name else None
+        await db.scalar(
+            select(Stack.id).where(
+                Stack.name == stack_name, Stack.endpoint_id == target.endpoint_id
+            )
+        )
+        if stack_name
+        else None
     )
     try:
-        result = await _cli(request).restart_service(name)
+        result = await target.cli.restart_service(name)
     except CommandTimeout as exc:
         raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, str(exc)) from exc
     await _finish(db, access, "service.restart", name, stack_id, [result])

@@ -3,6 +3,7 @@
 
 import asyncio
 import logging
+import re
 import socket
 import time
 from collections.abc import AsyncIterator
@@ -19,6 +20,7 @@ log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 30.0
 TIMEOUT = 10.0
+NODE_ID = re.compile(r"^[a-z0-9]{1,64}$")
 
 
 class AgentUnavailable(Exception):
@@ -110,7 +112,7 @@ class AgentPool:
                 self._cached_at = time.monotonic()
             return self._cache
 
-    async def _for_node(self, node_id: str) -> Agent:
+    async def find(self, node_id: str) -> Agent:
         for refresh in (False, True):
             for agent in await self.list(refresh=refresh):
                 if agent.node_id == node_id and agent.error is None:
@@ -118,7 +120,7 @@ class AgentPool:
         raise AgentUnavailable(f"No agent is reachable on node {node_id}.")
 
     async def _request(self, method: str, node_id: str, path: str, **kwargs: Any) -> Any:
-        agent = await self._for_node(node_id)
+        agent = await self.find(node_id)
         try:
             response = await self.http.request(method, f"{agent.url}{path}", **kwargs)
         except httpx.HTTPError as exc:
@@ -140,7 +142,7 @@ class AgentPool:
 
     @asynccontextmanager
     async def websocket(self, node_id: str, path: str) -> AsyncIterator[ClientConnection]:
-        agent = await self._for_node(node_id)
+        agent = await self.find(node_id)
         url = "ws" + agent.url.removeprefix("http") + path
         async with connect(
             url, additional_headers=self._headers(), open_timeout=TIMEOUT, max_size=2**22

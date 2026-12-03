@@ -5,9 +5,14 @@
 	import '@xterm/xterm/css/xterm.css';
 	import { onDestroy } from 'svelte';
 	import { websocketUrl } from '../api';
+	import { withEndpoint } from '../endpoint';
 
 	// `path` is the exec WebSocket under /api, such as /tasks/<id>/exec.
-	let { path, autoConnect = false }: { path: string; autoConnect?: boolean } = $props();
+	let {
+		path,
+		endpoint = null,
+		autoConnect = false
+	}: { path: string; endpoint?: string | null; autoConnect?: boolean } = $props();
 
 	let shell = $state('/bin/sh');
 	let status = $state<'idle' | 'connecting' | 'connected' | 'closed'>('idle');
@@ -41,7 +46,9 @@
 
 		status = 'connecting';
 		closeReason = undefined;
-		socket = new WebSocket(websocketUrl(`${path}?cmd=${encodeURIComponent(shell)}`));
+		socket = new WebSocket(
+			websocketUrl(withEndpoint(`${path}?cmd=${encodeURIComponent(shell)}`, endpoint))
+		);
 		socket.binaryType = 'arraybuffer';
 		socket.onopen = () => {
 			status = 'connected';

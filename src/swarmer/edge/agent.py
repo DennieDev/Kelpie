@@ -17,9 +17,10 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidSta
 
 from swarmer import __version__
 from swarmer.agent.app import create_app
+from swarmer.agents.pool import NODE_ID, AgentPool, AgentUnavailable
 from swarmer.config import Settings
 from swarmer.edge.keys import EdgeKey
-from swarmer.edge.mux import Mux, Stream, pipe
+from swarmer.edge.mux import NODE_TARGET, Mux, Stream, pipe
 
 log = logging.getLogger(__name__)
 
@@ -40,19 +41,47 @@ async def open_docker(
     raise ValueError(f"Unsupported DOCKER_HOST for an edge agent: {docker_host}")
 
 
+async def open_node_agent(
+    nodes: AgentPool, node_id: str
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """Connect to the agent another node of this Swarm runs."""
+    agent = await nodes.find(node_id)
+    parts = urlsplit(agent.url)
+    if not parts.hostname:
+        raise AgentUnavailable(f"Agent URL {agent.url} has no host.")
+    return await asyncio.open_connection(parts.hostname, parts.port or 80)
+
+
 class EdgeAgent:
-    def __init__(self, settings: Settings, key: EdgeKey, agent_socket: Path, token: str) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        key: EdgeKey,
+        agent_socket: Path,
+        token: str,
+        nodes: AgentPool | None = None,
+    ) -> None:
         self.settings = settings
         self.key = key
         self.agent_socket = agent_socket
         self.token = token
+        # The agents on the other nodes of a Swarm, when they run next to this one.
+        self.nodes = nodes
 
     async def _open(self, stream: Stream, target: str) -> None:
-        if target == "docker":
-            reader, writer = await open_docker(self.settings.docker_host)
-        elif target == "agent":
-            reader, writer = await asyncio.open_unix_connection(str(self.agent_socket))
-        else:
+        node_id = target.removeprefix(NODE_TARGET) if target.startswith(NODE_TARGET) else None
+        try:
+            if target == "docker":
+                reader, writer = await open_docker(self.settings.docker_host)
+            elif target == "agent":
+                reader, writer = await asyncio.open_unix_connection(str(self.agent_socket))
+            elif node_id and NODE_ID.match(node_id) and self.nodes and self.nodes.enabled:
+                reader, writer = await open_node_agent(self.nodes, node_id)
+            else:
+                await stream.reset()
+                return
+        except (AgentUnavailable, OSError) as exc:
+            log.warning("Could not open %s: %s", target, exc)
             await stream.reset()
             return
         await pipe(stream, reader, writer)
@@ -97,15 +126,20 @@ async def run_edge_agent(settings: Settings) -> None:
     if settings.edge_key is None:
         raise RuntimeError("SWARMER_EDGE_KEY is not set.")
     key = EdgeKey.decode(settings.edge_key.get_secret_value())
-    token = secrets.token_urlsafe(32)
+    # Node agents check the token the server sends, so share theirs when there are any.
+    shared = settings.agent_token.get_secret_value() if settings.agent_token else ""
+    token = shared or secrets.token_urlsafe(32)
+    nodes = AgentPool(settings) if shared else None
     with tempfile.TemporaryDirectory(prefix="swarmer-agent-") as tmp:
         socket = Path(tmp) / "agent.sock"
         app = create_app(settings.model_copy(update={"agent_token": SecretStr(token)}))
         server = uvicorn.Server(uvicorn.Config(app, uds=str(socket), log_level=settings.log_level))
         serving = asyncio.create_task(server.serve())
-        agent = asyncio.create_task(EdgeAgent(settings, key, socket, token).run())
+        agent = asyncio.create_task(EdgeAgent(settings, key, socket, token, nodes).run())
         await asyncio.wait([serving, agent], return_when=asyncio.FIRST_COMPLETED)
         agent.cancel()
         server.should_exit = True
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.gather(serving, agent)
+        if nodes is not None:
+            await nodes.close()

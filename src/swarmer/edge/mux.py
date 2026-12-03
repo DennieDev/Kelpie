@@ -2,8 +2,9 @@
 """Byte streams multiplexed over one WebSocket.
 
 Each binary message is one frame: a type byte, a 4-byte stream ID, and the payload. Only the
-server opens streams; the payload of OPEN names what to connect to on the agent's side. EOF ends
-one direction, like a TCP half-close, and RESET aborts the whole stream.
+server opens streams; the payload of OPEN names what to connect to on the agent's side: `docker`,
+`agent`, or `agent:<node ID>` for the agent on another node of the same Swarm. EOF ends one
+direction, like a TCP half-close, and RESET aborts the whole stream.
 """
 
 import asyncio
@@ -19,6 +20,7 @@ HEADER = struct.Struct("!BI")
 CHUNK = 64 * 1024
 # Frames queued per stream before the reader waits for the consumer to catch up.
 QUEUE_FRAMES = 64
+NODE_TARGET = "agent:"
 
 Send = Callable[[bytes], Awaitable[None]]
 Receive = Callable[[], Awaitable[bytes | None]]

@@ -7,17 +7,22 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import LogViewer from '#lib/components/LogViewer.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { ago, degraded, replicas, shortId } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
 	import type { Service, Stack, Task } from '#lib/types.ts';
 
 	const id = $derived(page.params.id ?? '');
-	const service = poll<Service>(() => `/services/${id}`);
-	const tasks = poll<Task[]>(() => `/services/${id}/tasks`, 5000);
+	const endpoint = $derived(page.url.searchParams.get('endpoint'));
+	const service = poll<Service>(() => withEndpoint(`/services/${id}`, endpoint));
+	const tasks = poll<Task[]>(() => withEndpoint(`/services/${id}/tasks`, endpoint), 5000);
 
 	const stacks = poll<Stack[]>(() => '/stacks', 60_000);
-	const stackId = $derived(stacks.data?.find((st) => st.name === service.data?.stack)?.id);
+	const stackId = $derived(
+		stacks.data?.find((st) => st.name === service.data?.stack && st.endpoint === (endpoint ?? null))
+			?.id
+	);
 
 	let restarting = $state(false);
 	let restartError = $state<string | undefined>();
@@ -27,7 +32,7 @@
 		restarting = true;
 		restartError = undefined;
 		try {
-			await api.post(`/services/${id}/restart`);
+			await api.post(withEndpoint(`/services/${id}/restart`, endpoint));
 			await tasks.refresh();
 		} catch (e) {
 			restartError = errorMessage(e);
@@ -44,7 +49,7 @@
 	);
 </script>
 
-<Crumbs items={[{ href: '/services', label: 'Services' }]} />
+<Crumbs items={[{ href: withEndpoint('/services', endpoint), label: 'Services' }]} />
 <Status loading={service.loading && !service.data} error={service.error} />
 
 {#if service.data}
@@ -52,9 +57,12 @@
 	<div class="page-header">
 		<div>
 			<h1>{s.name}</h1>
-			{#if s.stack}
+			{#if s.stack || endpoint}
 				<p class="subtitle">
-					stack {#if stackId}<a href="/stacks/{stackId}">{s.stack}</a>{:else}{s.stack}{/if}
+					{#if s.stack}
+						stack {#if stackId}<a href="/stacks/{stackId}">{s.stack}</a>{:else}{s.stack}{/if}
+					{/if}
+					{#if endpoint}on {endpoint}{/if}
 				</p>
 			{/if}
 		</div>
@@ -173,8 +181,10 @@
 					<td class="muted">{ago(t.updated_at)}</td>
 					<td class="nowrap">
 						{#if t.container_id}
-							<a href="/tasks/{t.id}">logs</a>
-							{#if t.state === 'running'}· <a href="/tasks/{t.id}/terminal">terminal</a>{/if}
+							<a href={withEndpoint(`/tasks/${t.id}`, endpoint)}>logs</a>
+							{#if t.state === 'running'}·
+								<a href={withEndpoint(`/tasks/${t.id}/terminal`, endpoint)}>terminal</a>
+							{/if}
 						{/if}
 					</td>
 				</tr>
@@ -185,7 +195,7 @@
 	</table>
 
 	<h2>Logs</h2>
-	<LogViewer source={`/services/${s.id}`} />
+	<LogViewer source={`/services/${s.id}`} {endpoint} />
 
 	<h2>
 		Environment

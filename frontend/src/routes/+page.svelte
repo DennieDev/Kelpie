@@ -4,6 +4,7 @@
 	import DeploymentRow from '#lib/components/DeploymentRow.svelte';
 	import ImageUpdates from '#lib/components/ImageUpdates.svelte';
 	import Status from '#lib/components/Status.svelte';
+	import { withEndpoint } from '#lib/endpoint.ts';
 	import { ago, bytes, degraded, replicas } from '#lib/format.ts';
 	import { STACK_TOPICS } from '#lib/live.svelte.ts';
 	import { poll } from '#lib/poll.svelte.ts';
@@ -170,8 +171,9 @@
 				{#each fullDisks as { host, fs } (host.key + fs.path)}
 					<tr>
 						<td>
-							{#if host.node_id && !host.endpoint_id}
-								<a href="/nodes/{host.node_id}">{host.name}</a>
+							{#if host.node_id && (!host.endpoint || host.name !== host.endpoint)}
+								<a href={withEndpoint(`/nodes/${host.node_id}`, host.endpoint)}>{host.name}</a>
+								{#if host.endpoint}<span class="muted">on {host.endpoint}</span>{/if}
 							{:else}
 								<a href="/endpoints">{host.name}</a>
 							{/if}

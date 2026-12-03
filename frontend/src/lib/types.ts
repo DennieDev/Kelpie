@@ -610,6 +610,7 @@ export interface HostMetrics {
 	name: string;
 	node_id: string | null;
 	endpoint_id: string | null;
+	endpoint: string | null;
 	stats: SystemStats | null;
 	at: number | null;
 	error: string | null;

@@ -12,6 +12,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlencode
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, select
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from swarmer.agent.system import FilesystemUsage, SystemStats
 from swarmer.agents.pool import AgentError, Agents, AgentUnavailable
-from swarmer.edge.hub import EdgeHub
+from swarmer.edge.hub import EdgeHub, Tunnel
 from swarmer.models import DiskAlert, EventType
 from swarmer.notifications import Event, Notifier
 
@@ -44,6 +45,7 @@ class HostMetrics(BaseModel):
     name: str
     node_id: str | None = None
     endpoint_id: uuid.UUID | None = None
+    endpoint: str | None = None
     stats: SystemStats | None = None
     # When `stats` was read; older than a couple of intervals means the agent stopped answering.
     at: float | None = None
@@ -57,6 +59,7 @@ class _Host:
     name: str
     node_id: str | None = None
     endpoint_id: uuid.UUID | None = None
+    endpoint: str | None = None
     stats: SystemStats | None = None
     at: float | None = None
     error: str | None = None
@@ -68,6 +71,7 @@ class _Host:
             name=self.name,
             node_id=self.node_id,
             endpoint_id=self.endpoint_id,
+            endpoint=self.endpoint,
             stats=self.stats,
             at=self.at,
             error=self.error,
@@ -95,6 +99,12 @@ def _size(value: int) -> str:
             return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
         size /= 1024
     return f"{value} B"
+
+
+def _label(host: _Host) -> str:
+    if host.endpoint is None or host.name == host.endpoint:
+        return host.name
+    return f"{host.name} ({host.endpoint})"
 
 
 class Metrics:
@@ -130,6 +140,26 @@ class Metrics:
         except ValidationError:
             return "The agent sent usage figures in an unknown format."
 
+    async def _endpoint_hosts(self, tunnel: Tunnel) -> list[tuple[_Host, Agents, str]]:
+        """The edge agent's host, and the other nodes of its Swarm that run an agent."""
+        found: list[tuple[_Host, Agents, str]] = []
+        for agent in await tunnel.agents.list():
+            own = agent.node_id is None or agent.node_id == tunnel.agents.node_id
+            if not own and (agent.error or agent.node_id is None):
+                continue
+            key = f"endpoint:{tunnel.endpoint_id}"
+            name = tunnel.name
+            if not own:
+                key = f"{key}:{agent.node_id}"
+                name = agent.hostname or str(agent.node_id)
+            host = self.hosts.setdefault(key, _Host(key, name))
+            host.name = name
+            host.node_id = agent.node_id
+            host.endpoint_id = tunnel.endpoint_id
+            host.endpoint = tunnel.name
+            found.append((host, tunnel.agents, agent.node_id or ""))
+        return found
+
     async def collect(self) -> None:
         found: list[tuple[_Host, Agents, str]] = []
         agents = self.agents()
@@ -147,11 +177,7 @@ class Metrics:
             for tunnel in list(self.edge.tunnels.values()):
                 if tunnel.target is None:
                     continue
-                key = f"endpoint:{tunnel.endpoint_id}"
-                host = self.hosts.setdefault(key, _Host(key, tunnel.name))
-                host.endpoint_id = tunnel.endpoint_id
-                host.name = tunnel.name
-                found.append((host, tunnel.agents, tunnel.agents.node_id or ""))
+                found.extend(await self._endpoint_hosts(tunnel))
 
         results = await asyncio.gather(*(self._read(a, node_id) for _, a, node_id in found))
         now = time.time()
@@ -205,16 +231,22 @@ class Metrics:
             await db.commit()
 
     def _event(self, kind: EventType, title: str, host: _Host, fs: FilesystemUsage) -> Event:
-        on_node = host.node_id is not None and host.endpoint_id is None
+        if host.node_id is None:
+            link = "/endpoints"
+        elif host.endpoint is None:
+            link = f"/nodes/{host.node_id}"
+        else:
+            link = f"/nodes/{host.node_id}?{urlencode({'endpoint': host.endpoint})}"
         return Event(
             kind,
             title,
             f"{fs.path}: {_size(fs.used)} of {_size(fs.total)} used, {_size(fs.free)} free",
-            link=f"/nodes/{host.node_id}" if on_node else "/endpoints",
+            link=link,
             data={
                 "host": host.name,
                 "node_id": host.node_id,
                 "endpoint_id": str(host.endpoint_id) if host.endpoint_id else None,
+                "endpoint": host.endpoint,
                 "path": fs.path,
                 "percent": fs.percent,
                 "total": fs.total,
@@ -233,7 +265,7 @@ class Metrics:
             .returning(DiskAlert.id)
         )
         if inserted is not None:
-            title = f"{fs.path} on {host.name} is {fs.percent:.0f}% full"
+            title = f"{fs.path} on {_label(host)} is {fs.percent:.0f}% full"
             self.notifier.emit(self._event(EventType.DISK_FULL, title, host, fs))
 
     async def _clear(self, db: AsyncSession, host: _Host, fs: FilesystemUsage) -> None:
@@ -243,5 +275,5 @@ class Metrics:
             .returning(DiskAlert.id)
         )
         if deleted is not None:
-            title = f"{fs.path} on {host.name} is down to {fs.percent:.0f}%"
+            title = f"{fs.path} on {_label(host)} is down to {fs.percent:.0f}%"
             self.notifier.emit(self._event(EventType.DISK_RECOVERED, title, host, fs))
