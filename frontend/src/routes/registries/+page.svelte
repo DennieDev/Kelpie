@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { api, errorMessage } from '#lib/api.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
@@ -14,6 +15,7 @@
 	let error = $state<string | undefined>();
 	let checks = $state<Record<string, { ok: boolean; error: string | null }>>({});
 	let changing = $state<Record<string, string>>({});
+	let adding = $state(false);
 
 	async function run(action: () => Promise<unknown>) {
 		error = undefined;
@@ -30,6 +32,7 @@
 		return run(async () => {
 			await api.post('/registries', { host, username, password });
 			host = username = password = '';
+			adding = false;
 		});
 	}
 
@@ -50,12 +53,40 @@
 	}
 </script>
 
-<h1>Registries</h1>
-<p class="muted">
-	Credentials for private registries. Swarmer uses them to check that images exist before a
-	deploy, to look for image updates, and passes them to Swarm so every node can pull. Use
-	<code>docker.io</code> for Docker Hub; a login there also raises its pull rate limit.
-</p>
+<div class="intro">
+	<div>
+		<h1>Registries</h1>
+		<p class="muted">
+			Credentials for private registries. Swarmer uses them to check that images exist before a
+			deploy, to look for image updates, and passes them to Swarm so every node can pull. Use
+			<code>docker.io</code> for Docker Hub; a login there also raises its pull rate limit.
+		</p>
+	</div>
+	{#if !adding}
+		<button onclick={() => (adding = true)}><Icon name="plus" size={14} />Add credentials</button>
+	{/if}
+</div>
+
+{#if adding}
+	<form class="panel add" onsubmit={create}>
+		<label>
+			Registry
+			<input bind:value={host} placeholder="ghcr.io" required autocomplete="off" />
+		</label>
+		<label>
+			Username
+			<input bind:value={username} required autocomplete="off" />
+		</label>
+		<label>
+			Password or token
+			<input type="password" bind:value={password} required autocomplete="off" />
+		</label>
+		<div class="buttons">
+			<button class="primary" type="submit">Add</button>
+			<button type="button" onclick={() => (adding = false)}>Cancel</button>
+		</div>
+	</form>
+{/if}
 
 <Status loading={registries.loading && !registries.data} error={registries.error} />
 {#if error}<p class="error">{error}</p>{/if}
@@ -66,21 +97,32 @@
 		<tbody>
 			{#each registries.data as r (r.id)}
 				<tr>
-					<td><code>{r.host}</code></td>
+					<td>
+						<code>{r.host}</code>
+						{#if checks[r.id]}
+							{#if checks[r.id].ok}<div class="ok small">Login works.</div>
+							{:else}<div class="error small">{checks[r.id].error}</div>{/if}
+						{/if}
+					</td>
 					<td>{r.username}</td>
 					<td class="muted">{ago(r.created_at)}</td>
 					<td class="actions">
 						{#if r.id in changing}
-							<input type="password" bind:value={changing[r.id]} placeholder="new password or token" />
-							<button onclick={() => savePassword(r)} disabled={!changing[r.id]}>Save</button>
+							<form class="change" onsubmit={(e) => (e.preventDefault(), savePassword(r))}>
+								<input
+									type="password"
+									bind:value={changing[r.id]}
+									placeholder="New password or token"
+									aria-label="New password or token for {r.host}"
+									autocomplete="off"
+								/>
+								<button class="small primary" type="submit" disabled={!changing[r.id]}>Save</button>
+								<button class="small" type="button" onclick={() => delete changing[r.id]}>Cancel</button>
+							</form>
 						{:else}
 							<button class="link" onclick={() => check(r)}>check</button>
 							<button class="link" onclick={() => (changing[r.id] = '')}>change password</button>
 							<button class="link" onclick={() => remove(r)}>remove</button>
-						{/if}
-						{#if checks[r.id]}
-							{#if checks[r.id].ok}<span class="ok">login works</span>
-							{:else}<span class="error">{checks[r.id].error}</span>{/if}
 						{/if}
 					</td>
 				</tr>
@@ -91,26 +133,69 @@
 	</table>
 {/if}
 
-<h2>Add credentials</h2>
-<form class="row" onsubmit={create}>
-	<input bind:value={host} placeholder="ghcr.io" required />
-	<input bind:value={username} placeholder="username" required autocomplete="off" />
-	<input type="password" bind:value={password} placeholder="password or token" required autocomplete="off" />
-	<button type="submit">Add</button>
-</form>
-
 <style>
-	.row {
+	.intro {
 		display: flex;
-		gap: 0.6rem;
-		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1.5rem;
+		margin-bottom: 1rem;
+	}
+	.intro p {
+		margin: 0;
+		max-width: 70ch;
+	}
+	.add {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 14rem)) auto;
+		align-items: end;
+		gap: 0.75rem;
+		margin-bottom: 1rem;
+	}
+	.add label {
+		display: grid;
+		gap: 0.3rem;
+		font-weight: 500;
+	}
+	.add input {
+		width: 100%;
+	}
+	.buttons {
+		display: flex;
+		gap: 0.5rem;
 	}
 	.actions {
-		display: flex;
-		gap: 0.75rem;
+		text-align: right;
+		width: 1%;
+		white-space: nowrap;
+	}
+	.actions button + button {
+		margin-left: 0.75rem;
+	}
+	.change {
+		display: inline-flex;
 		align-items: center;
+		gap: 0.4rem;
+	}
+	.change input {
+		padding: 0.2rem 0.5rem;
+		width: 14rem;
+	}
+	.change button + button {
+		margin-left: 0;
+	}
+	.small {
+		font-size: 0.85em;
 	}
 	.ok {
 		color: var(--ok);
+	}
+	@media (max-width: 900px) {
+		.intro {
+			flex-direction: column;
+		}
+		.add {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

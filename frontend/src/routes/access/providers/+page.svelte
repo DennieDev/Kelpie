@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { api, errorMessage } from '#lib/api.ts';
+	import Badge from '#lib/components/Badge.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { poll } from '#lib/poll.svelte.ts';
 	import type { Group, GroupMapping, OidcProvider, ProviderCheck } from '#lib/types.ts';
@@ -116,65 +118,37 @@
 	async function check(p: OidcProvider) {
 		checks[p.id] = await api.post<ProviderCheck>(`/oidc-providers/${p.id}/check`);
 	}
+
+	let copied = $state<string | undefined>();
+
+	async function copy(p: OidcProvider) {
+		await navigator.clipboard.writeText(p.redirect_uri);
+		copied = p.id;
+		setTimeout(() => (copied = copied === p.id ? undefined : copied), 1500);
+	}
 </script>
 
-<p class="muted">
-	Any OpenID Connect provider works: Keycloak, Authentik, Authelia, Entra ID, Google, and others.
-	Create a confidential client there with the redirect URI shown below. New users get no roles
-	until a group mapping or a role gives them some.
-</p>
+<div class="intro">
+	<p class="muted">
+		Any OpenID Connect provider works: Keycloak, Authentik, Authelia, Entra ID, Google, and others.
+		Create a confidential client there with the redirect URI shown below. New users get no roles
+		until a group mapping or a role gives them some.
+	</p>
+	{#if editing === null}
+		<button onclick={startAdd}><Icon name="plus" size={14} />Add login provider</button>
+	{/if}
+</div>
 
-<Status loading={providers.loading && !providers.data} error={providers.error} />
-
-{#each providers.data ?? [] as p (p.id)}
-	<div class="panel provider">
-		<div class="head">
-			<strong>{p.display_name}</strong>
-			{#if !p.enabled}<span class="muted">(disabled)</span>{/if}
-			<span class="spacer"></span>
-			<button class="link" onclick={() => check(p)}>check</button>
-			<button class="link" onclick={() => startEdit(p)}>edit</button>
-			<button class="link" onclick={() => remove(p)}>delete</button>
-		</div>
-		<dl class="kv">
-			<dt>Issuer</dt>
-			<dd><code>{p.issuer}</code></dd>
-			<dt>Client ID</dt>
-			<dd><code>{p.client_id}</code> {p.has_client_secret ? '' : '(public client, no secret)'}</dd>
-			<dt>Redirect URI</dt>
-			<dd><code>{p.redirect_uri}</code></dd>
-			<dt>Groups</dt>
-			<dd>
-				{#each p.mappings as m (m.claim_value + m.group_id)}
-					<div><code>{p.groups_claim}</code> contains <code>{m.claim_value}</code> → {m.group_name}</div>
-				{:else}<span class="muted">no mappings</span>{/each}
-			</dd>
-		</dl>
-		{#if checks[p.id]}
-			{@const c = checks[p.id]}
-			{#if c.ok}
-				<p class="ok">Discovery works. Token endpoint: <code>{c.token_endpoint}</code></p>
-			{:else}
-				<p class="error">{c.error}</p>
-			{/if}
-		{/if}
-	</div>
-{:else}
-	{#if providers.data}<p class="muted">No login providers yet. Only password login is possible.</p>{/if}
-{/each}
-
-{#if editing === null}
-	<p><button onclick={startAdd}>Add login provider</button></p>
-{:else}
-	<h2>{editing ? `Edit ${form.display_name}` : 'New login provider'}</h2>
-	<form class="panel" onsubmit={save}>
-		<div class="grid">
+{#if editing !== null}
+	<form class="panel editor" onsubmit={save}>
+		<h2>{editing ? `Edit ${form.display_name}` : 'New login provider'}</h2>
+		<div class="fields">
 			<label>
 				Name on the login button
 				<input bind:value={form.display_name} required maxlength="100" placeholder="Company SSO" />
 			</label>
 			<label>
-				Slug (in the redirect URI)
+				<span>Slug <span class="muted">(in the redirect URI)</span></span>
 				<input
 					bind:value={form.slug}
 					required
@@ -188,96 +162,262 @@
 				Issuer URL
 				<input bind:value={form.issuer} required placeholder="https://auth.example.com/realms/main" />
 			</label>
-			<label>Client ID <input bind:value={form.client_id} required /></label>
 			<label>
-				Client secret {hadSecret ? '(empty = keep the current one)' : ''}
+				Client ID
+				<input bind:value={form.client_id} required autocomplete="off" />
+			</label>
+			<label>
+				<span>
+					Client secret
+					{#if hadSecret}<span class="muted">(leave empty to keep it)</span>{/if}
+				</span>
 				<input type="password" bind:value={form.client_secret} autocomplete="off" disabled={clearSecret} />
 			</label>
-			{#if hadSecret}
-				<label class="check">
-					<input type="checkbox" bind:checked={clearSecret} /> Remove the secret (public client)
-				</label>
-			{/if}
+		</div>
+		{#if hadSecret}
+			<label class="check">
+				<input type="checkbox" bind:checked={clearSecret} /> Remove the secret (public client)
+			</label>
+		{/if}
+
+		<h3>Claims</h3>
+		<div class="fields">
 			<label>Scopes <input bind:value={form.scopes} required /></label>
 			<label>Username claim <input bind:value={form.username_claim} required /></label>
 			<label>
-				Groups claim (dots for nested, e.g. realm_access.roles)
-				<input bind:value={form.groups_claim} />
+				Groups claim
+				<input bind:value={form.groups_claim} placeholder="groups" />
 			</label>
-			<label class="check"><input type="checkbox" bind:checked={form.enabled} /> Enabled</label>
 		</div>
+		<p class="muted small">Use dots for a nested groups claim, such as <code>realm_access.roles</code>.</p>
 
 		<h3>Group mappings</h3>
-		<p class="muted">Users whose groups claim contains the value become members of the group.</p>
-		{#each form.mappings as m, i (i)}
-			<p class="row">
-				<input bind:value={m.claim_value} placeholder="claim value, e.g. swarmer-admins" />
-				<span>→</span>
-				<select bind:value={m.group_id}>
-					<option value="" disabled>Group…</option>
-					{#each groups.data ?? [] as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-				</select>
-				<button type="button" class="link" onclick={() => form.mappings.splice(i, 1)}>remove</button>
-			</p>
-		{/each}
-		<p>
-			<button
-				type="button"
-				onclick={() => form.mappings.push({ claim_value: '', group_id: '' })}
-				disabled={!groups.data?.length}
-			>
-				Add mapping
-			</button>
-			{#if groups.data && !groups.data.length}
-				<span class="muted">Create a group first under <a href="/access/groups">Groups</a>.</span>
-			{/if}
-		</p>
+		<p class="muted small">Users whose groups claim contains the value become members of the group.</p>
+		<div class="mappings">
+			{#each form.mappings as m, i (i)}
+				<div class="mapping">
+					<input bind:value={m.claim_value} placeholder="swarmer-admins" aria-label="Claim value" />
+					<span class="muted">→</span>
+					<select bind:value={m.group_id} aria-label="Group">
+						<option value="" disabled>Group…</option>
+						{#each groups.data ?? [] as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+					</select>
+					<button
+						type="button"
+						class="drop"
+						aria-label="Remove this mapping"
+						title="Remove"
+						onclick={() => form.mappings.splice(i, 1)}
+					>
+						<Icon name="trash" size={15} />
+					</button>
+				</div>
+			{/each}
+			<div>
+				<button
+					type="button"
+					class="small"
+					onclick={() => form.mappings.push({ claim_value: '', group_id: '' })}
+					disabled={!groups.data?.length}
+				>
+					<Icon name="plus" size={13} />Add mapping
+				</button>
+				{#if groups.data && !groups.data.length}
+					<span class="muted small">Create a group first under <a href="/access/groups">Groups</a>.</span>
+				{/if}
+			</div>
+		</div>
+
+		<label class="check"><input type="checkbox" bind:checked={form.enabled} /> Enabled</label>
 
 		{#if error}<p class="error">{error}</p>{/if}
-		<p class="row">
-			<button type="submit" disabled={busy}>{editing ? 'Save' : 'Add'}</button>
-			<button type="button" class="link" onclick={() => (editing = null)}>cancel</button>
-		</p>
+		<div class="buttons">
+			<button class="primary" type="submit" disabled={busy}>{editing ? 'Save' : 'Add login provider'}</button>
+			<button type="button" onclick={() => (editing = null)}>Cancel</button>
+		</div>
 	</form>
 {/if}
 
+<Status loading={providers.loading && !providers.data} error={providers.error} />
+
+{#each providers.data ?? [] as p (p.id)}
+	<div class="panel provider">
+		<div class="head">
+			<strong>{p.display_name}</strong>
+			<span class="tag">{p.slug}</span>
+			{#if !p.enabled}<Badge value="disabled" tone="muted" />{/if}
+			<span class="spacer"></span>
+			<button class="link" onclick={() => check(p)}>check</button>
+			<button class="link" onclick={() => startEdit(p)}>edit</button>
+			<button class="link" onclick={() => remove(p)}>delete</button>
+		</div>
+		<dl class="kv">
+			<dt>Redirect URI</dt>
+			<dd class="copyable">
+				<code>{p.redirect_uri}</code>
+				<button class="small" onclick={() => copy(p)}>{copied === p.id ? 'Copied' : 'Copy'}</button>
+			</dd>
+			<dt>Issuer</dt>
+			<dd><code>{p.issuer}</code></dd>
+			<dt>Client ID</dt>
+			<dd>
+				<code>{p.client_id}</code>
+				{#if !p.has_client_secret}<span class="muted">public client, no secret</span>{/if}
+			</dd>
+			<dt>Groups</dt>
+			<dd>
+				<div class="chips">
+					{#each p.mappings as m (m.claim_value + m.group_id)}
+						<span class="chip"><code>{m.claim_value}</code> → {m.group_name}</span>
+					{:else}<span class="muted">no mappings</span>{/each}
+				</div>
+			</dd>
+		</dl>
+		{#if checks[p.id]}
+			{@const c = checks[p.id]}
+			{#if c.ok}
+				<p class="ok small">Discovery works. Token endpoint: <code>{c.token_endpoint}</code></p>
+			{:else}
+				<p class="error small">{c.error}</p>
+			{/if}
+		{/if}
+	</div>
+{:else}
+	{#if providers.data}<p class="muted">No login providers yet. Only password login is possible.</p>{/if}
+{/each}
+
 <style>
+	.intro {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.5rem;
+		margin-bottom: 1rem;
+	}
+	.intro p {
+		margin: 0;
+		max-width: 70ch;
+	}
+	.editor {
+		margin-bottom: 1.25rem;
+	}
+	.editor h2 {
+		margin: 0 0 0.9rem;
+	}
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.9rem;
+		align-items: end;
+	}
+	.fields label {
+		display: grid;
+		gap: 0.3rem;
+		font-weight: 500;
+	}
+	.fields input {
+		width: 100%;
+		height: 2.25rem;
+	}
+	label.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.9rem;
+	}
+	h3 {
+		font-size: 0.9rem;
+		margin: 1.4rem 0 0.5rem;
+	}
+	.small {
+		font-size: 0.85em;
+	}
+	p.small {
+		margin: 0.4rem 0 0.6rem;
+	}
+	.mappings {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.mapping {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.mapping input {
+		width: 16rem;
+	}
+	.mapping select {
+		width: 12rem;
+	}
+	.drop {
+		padding: 0.3rem;
+		border-color: transparent;
+		background: none;
+		color: var(--muted);
+	}
+	.drop:hover:not(:disabled) {
+		border-color: transparent;
+		background: var(--code);
+		color: var(--bad);
+	}
+	.buttons {
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 1.25rem;
+	}
 	.provider {
 		margin-bottom: 0.9rem;
 	}
 	.head {
 		display: flex;
 		gap: 0.9rem;
-		align-items: baseline;
-		margin-bottom: 0.6rem;
+		align-items: center;
+		margin-bottom: 0.75rem;
+	}
+	.head .tag {
+		margin-left: -0.4rem;
+		padding: 0 0.4rem;
+		border-radius: 4px;
+		background: var(--code);
+		color: var(--muted);
+		font-size: 0.75rem;
 	}
 	.spacer {
 		flex: 1;
 	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-		gap: 0.9rem;
+	.copyable {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
-	label {
-		display: grid;
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
 		gap: 0.3rem;
 	}
-	label.check {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
+	.chip {
+		padding: 0.05rem 0.55rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--panel-alt);
+		font-size: 0.85rem;
 	}
-	h3 {
-		font-size: 0.95rem;
-		margin: 1.25rem 0 0.25rem;
-	}
-	.row {
-		display: flex;
-		gap: 0.6rem;
-		align-items: center;
+	.chip code {
+		background: none;
+		padding: 0;
 	}
 	.ok {
 		color: var(--ok);
+	}
+	@media (max-width: 900px) {
+		.intro {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.fields {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

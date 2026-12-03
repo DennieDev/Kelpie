@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { api, errorMessage } from '#lib/api.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
@@ -24,6 +25,13 @@
 	let expiresInDays = $state<number | null>(90);
 	let error = $state<string | undefined>();
 	let created = $state<ApiTokenCreated | undefined>();
+	let creating = $state(false);
+	let copied = $state(false);
+
+	async function copy(token: string) {
+		await navigator.clipboard.writeText(token);
+		copied = true;
+	}
 
 	async function run(action: () => Promise<unknown>) {
 		error = undefined;
@@ -44,6 +52,8 @@
 				expires_in_days: expiresInDays
 			});
 			name = '';
+			creating = false;
+			copied = false;
 		});
 	}
 
@@ -58,105 +68,145 @@
 	}
 </script>
 
+{#if !all}
+	{#if creating}
+		<form class="panel add" onsubmit={create}>
+			<label>
+				Name
+				<input bind:value={name} required maxlength="100" placeholder="ci-deploy" />
+			</label>
+			<label>
+				Highest role
+				<select bind:value={role}>
+					{#each roles as r (r)}<option value={r}>{r}</option>{/each}
+				</select>
+			</label>
+			<label>
+				Expires
+				<select bind:value={expiresInDays}>
+					{#each expiries as [label, days] (label)}
+						<option value={days}>{label}</option>
+					{/each}
+				</select>
+			</label>
+			<div class="buttons">
+				<button class="primary" type="submit">Create token</button>
+				<button type="button" onclick={() => (creating = false)}>Cancel</button>
+			</div>
+		</form>
+	{:else}
+		<p class="new">
+			<button onclick={() => ((creating = true), (created = undefined))}>
+				<Icon name="plus" size={14} />New token
+			</button>
+		</p>
+	{/if}
+{/if}
+
 <Status loading={tokens.loading && !tokens.data} error={tokens.error} />
 {#if error}<p class="error">{error}</p>{/if}
 
 {#if created}
 	<div class="panel created">
-		<strong>Token {created.name}</strong>
-		<p class="muted">Copy it now; it can't be shown again.</p>
-		<pre>{created.token}</pre>
-		<p class="muted">Send it as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
-		<button class="link" onclick={() => (created = undefined)}>done</button>
+		<strong>Token {created.name} created</strong>
+		<p class="muted">Copy it now; it can't be shown again. Send it as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+		<div class="token">
+			<pre>{created.token}</pre>
+			<button onclick={() => copy(created!.token)}>{copied ? 'Copied' : 'Copy'}</button>
+			<button class="link" onclick={() => (created = undefined)}>done</button>
+		</div>
 	</div>
 {/if}
 
 {#if tokens.data}
-	{#if tokens.data.length}
-		<table>
-			<thead>
+	<table>
+		<thead>
+			<tr>
+				<th>Name</th>
+				<th>Token</th>
+				{#if all}<th>User</th>{/if}
+				<th>Role</th>
+				<th>Expires</th>
+				<th>Last used</th>
+				<th></th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each tokens.data as t (t.id)}
 				<tr>
-					<th>Name</th>
-					<th>Token</th>
-					{#if all}<th>User</th>{/if}
-					<th>Role</th>
-					<th>Expires</th>
-					<th>Last used</th>
-					<th></th>
+					<td><strong>{t.name}</strong></td>
+					<td class="muted"><code>{t.prefix}…</code></td>
+					{#if all}<td>{t.username}</td>{/if}
+					<td>{t.role}</td>
+					<td class:error={expired(t)} title={t.expires_at ?? undefined}>
+						{t.expires_at ? (expired(t) ? 'expired' : ago(t.expires_at)) : 'never'}
+					</td>
+					<td class="muted">
+						{ago(t.last_used_at)}{#if t.last_used_ip}&nbsp;from {t.last_used_ip}{/if}
+					</td>
+					<td class="actions"><button class="link" onclick={() => revoke(t)}>revoke</button></td>
 				</tr>
-			</thead>
-			<tbody>
-				{#each tokens.data as t (t.id)}
-					<tr>
-						<td><strong>{t.name}</strong></td>
-						<td class="muted"><code>{t.prefix}…</code></td>
-						{#if all}<td>{t.username}</td>{/if}
-						<td>{t.role}</td>
-						<td class:error={expired(t)} title={t.expires_at ?? undefined}>
-							{t.expires_at ? (expired(t) ? 'expired' : ago(t.expires_at)) : 'never'}
-						</td>
-						<td class="muted">
-							{ago(t.last_used_at)}{#if t.last_used_ip}&nbsp;from {t.last_used_ip}{/if}
-						</td>
-						<td><button class="link" onclick={() => revoke(t)}>revoke</button></td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{:else}
-		<p class="muted empty">No API tokens.</p>
-	{/if}
-{/if}
-
-{#if !all}
-	<form class="panel form" onsubmit={create}>
-		<label>
-			Name
-			<input bind:value={name} required maxlength="100" placeholder="e.g. ci-deploy" />
-		</label>
-		<label>
-			Highest role
-			<select bind:value={role}>
-				{#each roles as r (r)}<option value={r}>{r}</option>{/each}
-			</select>
-		</label>
-		<label>
-			Expires
-			<select bind:value={expiresInDays}>
-				{#each expiries as [label, days] (label)}
-					<option value={days}>{label}</option>
-				{/each}
-			</select>
-		</label>
-		<div>
-			<button class="primary" type="submit">Create token</button>
-		</div>
-	</form>
+			{:else}
+				<tr><td colspan="7" class="muted">No API tokens.</td></tr>
+			{/each}
+		</tbody>
+	</table>
 {/if}
 
 <style>
-	.created {
+	.new {
+		margin: 0 0 0.75rem;
+	}
+	.add {
+		display: grid;
+		grid-template-columns: minmax(0, 16rem) minmax(0, 10rem) minmax(0, 10rem) auto;
+		align-items: end;
+		gap: 0.75rem;
 		margin-bottom: 1rem;
 	}
-	pre {
-		white-space: pre-wrap;
-		word-break: break-all;
-		background: var(--code);
-		padding: 0.6rem;
-		border-radius: 4px;
-	}
-	.form {
-		display: grid;
-		gap: 0.85rem;
-		max-width: 26rem;
-	}
-	label {
+	.add label {
 		display: grid;
 		gap: 0.3rem;
 		font-weight: 500;
 	}
-	.form,
-	.empty {
-		margin-top: 1rem;
+	.add input,
+	.add select {
+		width: 100%;
+		height: 2.25rem;
+	}
+	.buttons {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.created {
+		margin-bottom: 1rem;
+		border-color: var(--ok);
+	}
+	.created p {
+		margin: 0.3rem 0 0.6rem;
+	}
+	.token {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	pre {
+		flex: 1;
+		margin: 0;
+		white-space: pre-wrap;
+		word-break: break-all;
+		background: var(--code);
+		padding: 0.5rem 0.6rem;
+		border-radius: 4px;
+	}
+	.actions {
+		text-align: right;
+		width: 1%;
+		white-space: nowrap;
+	}
+	@media (max-width: 720px) {
+		.add {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>
