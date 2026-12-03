@@ -24,6 +24,12 @@
 	const images = poll<NodeImage[]>(() => withEndpoint(`/nodes/${id}/images`, endpoint), 60_000);
 	const volumes = poll<NodeVolume[]>(() => withEndpoint(`/nodes/${id}/volumes`, endpoint), 60_000);
 
+	const LIMIT = 20;
+	let allVolumes = $state(false);
+	let allImages = $state(false);
+	const shownVolumes = $derived(allVolumes ? volumes.data : volumes.data?.slice(0, LIMIT));
+	const shownImages = $derived(allImages ? images.data : images.data?.slice(0, LIMIT));
+
 	let browsing = $state<{ volume: string; files: VolumeFiles } | undefined>();
 	let browseError = $state<string | undefined>();
 
@@ -115,7 +121,7 @@
 		<table>
 			<thead><tr><th>Name</th><th>Driver</th><th>Size</th><th>Used by</th><th></th></tr></thead>
 			<tbody>
-				{#each volumes.data as v (v.name)}
+				{#each shownVolumes ?? [] as v (v.name)}
 					<tr>
 						<td><code>{v.name}</code></td>
 						<td>{v.driver}</td>
@@ -132,6 +138,9 @@
 				{/each}
 			</tbody>
 		</table>
+		{#if !allVolumes && volumes.data.length > LIMIT}
+			<p><button class="link" onclick={() => (allVolumes = true)}>Show all {volumes.data.length} volumes</button></p>
+		{/if}
 	{/if}
 
 	{#if browseError}<p class="error">{browseError}</p>{/if}
@@ -178,7 +187,7 @@
 		<table>
 			<thead><tr><th>Tags</th><th>Size</th><th>Containers</th><th>Created</th></tr></thead>
 			<tbody>
-				{#each images.data as i (i.id)}
+				{#each shownImages ?? [] as i (i.id)}
 					<tr>
 						<td>
 							{#each i.tags as tag (tag)}<div><code>{tag}</code></div>{:else}
@@ -192,6 +201,9 @@
 				{/each}
 			</tbody>
 		</table>
+		{#if !allImages && images.data.length > LIMIT}
+			<p><button class="link" onclick={() => (allImages = true)}>Show all {images.data.length} images</button></p>
+		{/if}
 	{/if}
 {/if}
 

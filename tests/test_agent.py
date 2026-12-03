@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import asyncio
 import os
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
@@ -71,11 +72,13 @@ class FakeNode:
     def __init__(self, host: Path) -> None:
         self.host = host
         self.exec_calls: list[tuple[str, list[str]]] = []
+        self.df_calls = 0
 
     async def info(self) -> Mapping[str, Any]:
         return {"Name": "node-a", "Swarm": {"NodeID": "n1"}, "DockerRootDir": "/var/lib/docker"}
 
     async def disk_usage(self) -> Mapping[str, Any]:
+        self.df_calls += 1
         return {
             "Images": [
                 {
@@ -271,3 +274,13 @@ def test_scandir_limit(host: Path) -> None:
     assert truncated
     assert len(entries) == 3
     assert os.path.exists(directory)
+
+
+async def test_disk_images_and_volumes_share_one_disk_scan(host: Path) -> None:
+    node = FakeNode(host)
+    app = create_app(make_settings(agent_token=SecretStr(TOKEN), host_root=host), node=node)
+    async for client in client_for(app):
+        client.headers["Authorization"] = f"Bearer {TOKEN}"
+        responses = await asyncio.gather(*(client.get(p) for p in ("/disk", "/images", "/volumes")))
+        assert all(r.status_code == 200 for r in responses)
+        assert node.df_calls == 1

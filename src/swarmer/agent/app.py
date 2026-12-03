@@ -33,6 +33,7 @@ MAX_PATHS = 500
 # Longer gaps between calls average over too much; sample afresh instead.
 CPU_WINDOW = 300.0
 CPU_SAMPLE = 0.5
+DF_TTL = 15.0
 STATVFS_TIMEOUT = 3.0
 MOUNTINFO = Path("/proc/self/mountinfo")
 
@@ -160,6 +161,21 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
         result: NodeDocker = app.state.node
         return result
 
+    # system/df walks every image layer and volume, which takes seconds on a busy node. The node
+    # page asks for disk usage, images, and volumes at once, so they share one recent result.
+    df_cache: dict[str, Any] = {"task": None, "at": 0.0}
+
+    async def disk_usage() -> Any:
+        loop = asyncio.get_running_loop()
+        task: asyncio.Future[Any] | None = df_cache["task"]
+        stale = loop.time() - df_cache["at"] > DF_TTL
+        if task is None or (
+            task.done() and (stale or task.cancelled() or task.exception() is not None)
+        ):
+            task = asyncio.ensure_future(node_docker().disk_usage())
+            df_cache.update(task=task, at=loop.time())
+        return await asyncio.shield(task)
+
     @app.get("/healthz")
     async def healthz() -> Health:
         return Health(status="ok", version=__version__)
@@ -179,7 +195,7 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
 
     @app.get("/disk", dependencies=auth)
     async def disk() -> DiskUsage:
-        df = await node_docker().disk_usage()
+        df = await disk_usage()
         filesystem = None
         with contextlib.suppress(OSError):
             st = os.statvfs(root)
@@ -231,7 +247,7 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
 
     @app.get("/images", dependencies=auth)
     async def images() -> list[Image]:
-        df = await node_docker().disk_usage()
+        df = await disk_usage()
         result = [
             Image(
                 id=i["Id"],
@@ -247,7 +263,7 @@ def create_app(settings: Settings | None = None, node: NodeDocker | None = None)
 
     @app.get("/volumes", dependencies=auth)
     async def volumes() -> list[Volume]:
-        df = await node_docker().disk_usage()
+        df = await disk_usage()
         result = []
         for v in df.get("Volumes") or []:
             usage = v.get("UsageData") or {}
