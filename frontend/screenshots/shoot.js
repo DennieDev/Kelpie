@@ -36,6 +36,7 @@ async function makeConflict(page) {
 	await page.keyboard.press('Control+End');
 	await page.keyboard.type('\n');
 	await page.getByRole('button', { name: /^Save \d/ }).click();
+	await page.locator('dialog[open] button[type=submit]').click();
 	await page.getByRole('heading', { name: 'Someone else changed this stack' }).waitFor();
 }
 
