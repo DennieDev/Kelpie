@@ -51,5 +51,23 @@ for each. It polls each repository (every 5 minutes by default, set per reposito
 right away when a [webhook](/operations/webhooks/) arrives.
 
 Repositories authenticate with an SSH deploy key that Kelpie generates, or an HTTPS token. Pull
-requests, from edits or image updates, also need a forge token for GitHub, GitLab, or
-Gitea/Forgejo.
+requests, from edits or image updates, also need a [forge token](#forge-tokens) for GitHub,
+GitLab, or Gitea/Forgejo.
+
+## Forge tokens
+
+A forge token is only needed when edits or image updates open pull requests. Kelpie pushes the
+branch through git, with the deploy key or HTTPS token, and uses the forge token only to open the
+pull request and to check when the token expires.
+
+- **GitHub**: under Settings, Developer settings, Personal access tokens, create a fine-grained
+  token for the repository with **Pull requests: Read and write**. A classic token needs the
+  `repo` scope.
+- **GitLab**: create a personal access token, or a project access token with the Developer role,
+  with the `api` scope.
+- **Gitea and Forgejo**: under Settings, Applications, generate a token with the
+  `write:repository` scope.
+
+With HTTPS authentication the forge token can be left empty, and the HTTPS token is used for both;
+it then needs the permissions of both. Kelpie checks the token daily and sends a notification
+before it expires.

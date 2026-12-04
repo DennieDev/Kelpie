@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
+	import ForgeTokenHelp from '#lib/components/ForgeTokenHelp.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
 	import { poll } from '#lib/poll.svelte.ts';
@@ -140,6 +141,9 @@
 				Forge token {form.auth === 'token' ? '(empty = use the HTTPS token)' : ''}
 				<input type="password" bind:value={form.forge_token} />
 			</label>
+			<div class="full">
+				<ForgeTokenHelp forge={form.forge} url={form.url} apiUrl={form.forge_api_url} />
+			</div>
 		{/if}
 		{#if error}<p class="error">{error}</p>{/if}
 		<div><button type="submit" disabled={busy}>Add</button></div>
@@ -152,6 +156,9 @@
 		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 		gap: 0.9rem;
 		max-width: 900px;
+	}
+	.full {
+		grid-column: 1 / -1;
 	}
 	label {
 		display: grid;

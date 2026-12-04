@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
 	import Crumbs from '#lib/components/Crumbs.svelte';
+	import ForgeTokenHelp from '#lib/components/ForgeTokenHelp.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Status from '#lib/components/Status.svelte';
@@ -174,6 +175,7 @@
 			{#if !r.has_forge_token && r.has_token}Without its own token, the HTTPS token is used.{/if}
 			It is checked daily, and a notification goes out {WARN_DAYS} days before it expires.
 		</p>
+		<ForgeTokenHelp forge={r.forge} url={r.url} apiUrl={r.forge_api_url} />
 		<div class="panel">
 			<dl class="kv">
 				<dt>Token</dt>
