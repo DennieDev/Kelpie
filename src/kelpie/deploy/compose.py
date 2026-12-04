@@ -95,6 +95,21 @@ def secret_variables(source: str) -> list[str]:
     ]
 
 
+def external_secrets(source: str) -> list[str]:
+    """Swarm names of the secrets a raw compose file expects to exist already (`external: true`)."""
+    try:
+        data = yaml.safe_load(source)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(data, dict) or not isinstance(data.get("secrets"), dict):
+        return []
+    return sorted(
+        str(spec.get("name") or key)
+        for key, spec in data["secrets"].items()
+        if isinstance(spec, dict) and spec.get("external") is True
+    )
+
+
 def materialize_secrets(
     source: str, folder: Path, stack: str, values: Mapping[str, str]
 ) -> tuple[str, dict[str, str]]:

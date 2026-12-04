@@ -6,6 +6,17 @@
 	import { can } from '#lib/session.svelte.ts';
 	import type { SaveResult, SecretsData, SopsInfo, Stack } from '#lib/types.ts';
 
+	const EXAMPLE = `services:
+  app:
+    secrets:
+      - db_password            # 1. as a file: /run/secrets/db_password
+    environment:
+      API_KEY: \${API_KEY}      # 2. as an environment variable
+
+secrets:
+  db_password:
+    environment: DB_PASSWORD   # the key in secrets.env`;
+
 	const id = $derived(page.params.id ?? '');
 	const editable = $derived(can('editor', id));
 
@@ -14,6 +25,7 @@
 	let base = $state('');
 	let keys = $state<string[]>([]);
 	let values = $state<Record<string, string> | null>(null);
+	let external = $state<string[]>([]);
 	let edits = $state<Record<string, string>>({});
 	let removed = $state<string[]>([]);
 	let newKey = $state('');
@@ -35,6 +47,7 @@
 			base = data.commit;
 			keys = data.keys;
 			values = data.values;
+			external = data.external;
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -112,8 +125,14 @@
 	</div>
 {:else}
 	<p class="muted">
-		Stored in <code>{stack?.path}/secrets.env</code>, encrypted with SOPS. Reference a value from
-		the compose file with <code>secrets: name: environment: KEY</code>, or as <code>${'{KEY}'}</code>.
+		Stored in <code>{stack?.path}/secrets.env</code>, encrypted with SOPS. A service gets a value
+		in one of two ways, shown here for <code>DB_PASSWORD</code> and <code>API_KEY</code>:
+	</p>
+	<pre class="panel example">{EXAMPLE}</pre>
+	<p class="muted">
+		Prefer the first: the value reaches the container as a file and stays out of
+		<code>docker inspect</code>. Use <code>{'${KEY}'}</code> for programs that can only read
+		environment variables.
 	</p>
 
 	<table>
@@ -155,7 +174,7 @@
 					</td>
 				</tr>
 			{:else}
-				<tr><td colspan="3" class="muted">No secrets yet.</td></tr>
+				<tr><td colspan="3" class="muted">No secrets in <code>secrets.env</code> yet.</td></tr>
 			{/each}
 		</tbody>
 	</table>
@@ -170,6 +189,23 @@
 		<input class="grow" bind:value={message} placeholder="Commit message (optional)" />
 		<button onclick={save} disabled={busy || !dirty}>Save</button>
 	</p>
+	{/if}
+	{#if external.length}
+		<h2>Swarm secrets outside git</h2>
+		<p class="muted">
+			The compose file uses these as external secrets: they were created in Swarm directly, for
+			instance with <code>docker secret create</code>, and are not stored in the repository.
+			Swarm secrets can't be changed in place; create one under a new name and point the compose
+			file at it.
+		</p>
+		<table>
+			<thead><tr><th>Swarm secret</th></tr></thead>
+			<tbody>
+				{#each external as name (name)}
+					<tr><td><code>{name}</code></td></tr>
+				{/each}
+			</tbody>
+		</table>
 	{/if}
 	{#if sops?.recipient}
 		<p class="muted small">
@@ -190,6 +226,11 @@
 	}
 	tr.removed td {
 		opacity: 0.6;
+	}
+	.example {
+		margin: 0 0 0.75rem;
+		overflow-x: auto;
+		line-height: 1.45;
 	}
 	.small {
 		font-size: 0.85rem;

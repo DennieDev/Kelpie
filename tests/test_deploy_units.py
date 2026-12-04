@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from starlette.datastructures import Headers
 
 from kelpie.crypto import Cipher, MissingSecretKey, generate_key, generate_ssh_keypair
-from kelpie.deploy.compose import ComposeError, add_labels
+from kelpie.deploy.compose import ComposeError, add_labels, external_secrets
 from kelpie.deploy.converge import _parse_time, converge_swarm, service_state
 from kelpie.models import DeployMode, StackType
 from kelpie.server.api.repositories import check_url
@@ -253,3 +253,22 @@ async def test_services_that_never_settle_time_out() -> None:
     )
     assert not outcome.ok
     assert outcome.errors[0].startswith("Timed out waiting for shop_job")
+
+
+def test_external_secrets() -> None:
+    source = """
+services: {}
+secrets:
+  db_url:
+    external: true
+    name: kelpie_database_url
+  token:
+    external: true
+  generated:
+    environment: TOKEN
+  from_file:
+    file: ./key
+"""
+    assert external_secrets(source) == ["kelpie_database_url", "token"]
+    assert external_secrets("services: {}") == []
+    assert external_secrets("not: [valid") == []

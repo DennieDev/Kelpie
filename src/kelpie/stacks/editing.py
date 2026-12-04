@@ -13,7 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from kelpie.config import Settings
 from kelpie.crypto import Cipher
 from kelpie.deploy.cli import DockerCli
-from kelpie.deploy.compose import ComposeError, materialize_secrets, secret_variables
+from kelpie.deploy.compose import (
+    ComposeError,
+    external_secrets,
+    materialize_secrets,
+    secret_variables,
+)
 from kelpie.forges import Forge, ForgeError, open_pull_request
 from kelpie.git import GitError, GitMirror, Identity, PushRejected
 from kelpie.locks import lock
@@ -463,15 +468,24 @@ class StackEditor:
         files = await self._mirror(stack.repository).list_files(commit, stack.path)
         return SECRETS_FILE in files
 
-    async def read_secrets(self, stack: Stack) -> tuple[str, dict[str, str]]:
+    async def read_secrets(self, stack: Stack) -> tuple[str, dict[str, str], list[str]]:
+        """The tip, the values in secrets.env, and the Swarm secrets the compose file expects to
+        exist outside git."""
         repo = stack.repository
         async with lock(self.engine, f"sync:{repo.id}"):
             tip = await self._fetch(repo)
-            raw = await self._mirror(repo).read_file(tip, f"{stack.path}/{SECRETS_FILE}")
+            mirror = self._mirror(repo)
+            raw = await mirror.read_file(tip, f"{stack.path}/{SECRETS_FILE}")
+            external: list[str] = []
+            for name in COMPOSE_FILES:
+                compose = await mirror.read_file(tip, f"{stack.path}/{name}")
+                if compose is not None:
+                    external = external_secrets(compose)
+                    break
         if raw is None:
-            return tip, {}
+            return tip, {}, external
         try:
-            return tip, await self.sops.decrypt(raw.encode())
+            return tip, await self.sops.decrypt(raw.encode()), external
         except SopsError as exc:
             raise EditError(str(exc)) from exc
 

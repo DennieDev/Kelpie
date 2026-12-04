@@ -64,6 +64,8 @@ class SecretsOut(BaseModel):
     commit: str
     keys: list[str]
     values: dict[str, str] | None
+    # Swarm secrets the compose file references as external; created outside git.
+    external: list[str] = []
 
 
 class SaveResult(BaseModel):
@@ -229,7 +231,7 @@ async def get_secrets(
         access.require(Role.VIEWER, stack_id)
     stack = await _stack(db, stack_id)
     try:
-        commit, values = await editor.read_secrets(stack)
+        commit, values, external = await editor.read_secrets(stack)
     except EditError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     if reveal:
@@ -241,7 +243,12 @@ async def get_secrets(
             details={"commit": commit, "keys": sorted(values)},
         )
         await db.commit()
-    return SecretsOut(commit=commit, keys=sorted(values), values=values if reveal else None)
+    return SecretsOut(
+        commit=commit,
+        keys=sorted(values),
+        values=values if reveal else None,
+        external=external,
+    )
 
 
 @router.post("/stacks/{stack_id}/secrets", response_model=SaveResult)

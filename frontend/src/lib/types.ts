@@ -422,6 +422,7 @@ export interface SecretsData {
 	commit: string;
 	keys: string[];
 	values: Record<string, string> | null;
+	external: string[];
 }
 
 export interface SopsInfo {

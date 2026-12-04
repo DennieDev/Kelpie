@@ -292,12 +292,12 @@ async def test_secrets_round_trip(env: Env) -> None:
     assert "hunter2" not in stored
     assert "DB_PASSWORD=ENC[" in stored
 
-    commit, values = await env.editor.read_secrets(stack)
+    commit, values, _ = await env.editor.read_secrets(stack)
     assert commit == result.commit
     assert values == {"DB_PASSWORD": "hunter2", "TOKEN": "a=b"}
 
     await env.editor.save_secrets(stack, USER, commit, {"TOKEN": "new"}, ["DB_PASSWORD"], "Rotate")
-    _, values = await env.editor.read_secrets(stack)
+    _, values, _ = await env.editor.read_secrets(stack)
     assert values == {"TOKEN": "new"}
 
     files = await env.editor.files(stack)
