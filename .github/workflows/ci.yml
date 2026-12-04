@@ -91,7 +91,13 @@ jobs:
         working-directory: site
 
   integration:
+    name: integration (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each job starts its own Swarm; the Swarm tests are split over two of them.
+        suite: [swarm 1/2, swarm 2/2, e2e]
     services:
       postgres:
         image: postgres:18-alpine
@@ -123,6 +129,7 @@ jobs:
         with:
           enable-cache: true
       - name: Install sops
+        if: startsWith(matrix.suite, 'swarm')
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
           curl -sSfL -o "$RUNNER_TEMP/bin/sops" \
@@ -134,20 +141,26 @@ jobs:
       - name: Start a test Swarm
         run: KELPIE_SWARM_AGENT_IMAGE=kelpie:dev tests/integration/swarm.sh up >> "$GITHUB_ENV"
       - run: uv sync --locked
-      - run: uv run pytest tests/integration --durations=10
+      - if: startsWith(matrix.suite, 'swarm')
+        run: uv run pytest tests/integration --durations=10
+        env:
+          KELPIE_TEST_SHARD: ${{ matrix.suite == 'swarm 1/2' && '1/2' || '2/2' }}
       - uses: actions/setup-node@v7
+        if: matrix.suite == 'e2e'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies and Chromium
+        if: matrix.suite == 'e2e'
         working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - run: frontend/e2e/run.sh
+      - if: matrix.suite == 'e2e'
+        run: frontend/e2e/run.sh
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() && matrix.suite == 'e2e'
         with:
           name: playwright-report
           path: frontend/playwright-report

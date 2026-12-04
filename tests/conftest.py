@@ -33,7 +33,14 @@ TEST_DOCKER_HOST = os.environ.get("KELPIE_TEST_DOCKER_HOST")
 UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://kelpie:kelpie@127.0.0.1:1/kelpie"
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    # KELPIE_TEST_SHARD=1/2 runs every other test, so CI can spread a slow suite over jobs.
+    shard = os.environ.get("KELPIE_TEST_SHARD")
+    if shard:
+        index, total = (int(n) for n in shard.split("/"))
+        keep = [item for i, item in enumerate(items) if i % total == index - 1]
+        config.hook.pytest_deselected(items=[item for item in items if item not in keep])
+        items[:] = keep
     no_db = pytest.mark.skip(reason="KELPIE_TEST_DATABASE_URL is not set")
     no_sops = pytest.mark.skip(reason="sops is not installed (or set KELPIE_TEST_SOPS)")
     no_swarm = pytest.mark.skip(reason="KELPIE_TEST_DOCKER_HOST is not set")
