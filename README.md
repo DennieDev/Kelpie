@@ -242,7 +242,8 @@ workflow by hand to publish a docs fix in between.
 ### Releasing
 
 Set the version in `pyproject.toml` (for example `0.2.0`, or `0.2.0rc1` for a pre-release), run
-`uv lock`, commit, and push a matching annotated tag (`v0.2.0`, or `v0.2.0-rc.1`). The tag's
+`uv lock`, and change the image tags in the docs to match (a test fails until they do). Commit,
+and push a matching annotated tag (`v0.2.0`, or `v0.2.0-rc.1`). The tag's
 message becomes the release notes, above the generated changelog. The release workflow runs CI,
 publishes `ghcr.io/denniedev/kelpie` for amd64 and arm64, and creates the GitHub release.
 Pre-releases don't move `latest`.

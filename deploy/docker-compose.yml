@@ -2,7 +2,7 @@
 #
 # Create the Swarm secrets and the data directories, set your host name below, then deploy:
 #
-#   KELPIE_IMAGE=ghcr.io/denniedev/kelpie:0.1.0 docker stack deploy -c docker-compose.yml kelpie
+#   KELPIE_IMAGE=ghcr.io/denniedev/kelpie:<version> docker stack deploy -c docker-compose.yml kelpie
 #
 # See https://kelpie.run/install/ for the secrets. Traefik needs the swarm provider (v3) and
 # an attachable overlay network named traefik:
