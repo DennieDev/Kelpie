@@ -53,12 +53,18 @@ def service(stack: str, name: str = "app") -> dict[str, Any]:
     return result
 
 
+# The test containers' main process is a shell or sleep that ignores SIGTERM, so without this
+# every stopped task holds up updates and teardown for Docker's default 10 seconds.
+STOP = "1s"
+
+
 def compose(command: str = "sleep 3600", replicas: int = 1, extra: str = "", top: str = "") -> str:
     return (
         "services:\n"
         "  app:\n"
         "    image: busybox:1.37\n"
         f"    command: {command}\n"
+        f"    stop_grace_period: {STOP}\n"
         "    deploy:\n"
         f"      replicas: {replicas}\n"
         "      update_config:\n"
@@ -378,7 +384,10 @@ async def test_secrets_are_rotated_with_a_rolling_update(kelpie: Kelpie, sops: S
 
 async def test_compose_stack_runs_on_the_host(kelpie: Kelpie) -> None:
     kelpie.write("type: compose\n", "kelpie.yaml")
-    kelpie.write("services:\n  app:\n    image: busybox:1.37\n    command: sleep 3600\n")
+    kelpie.write(
+        "services:\n  app:\n    image: busybox:1.37\n    command: sleep 3600\n"
+        f"    stop_grace_period: {STOP}\n"
+    )
     await kelpie.add_repository()
     await kelpie.push("Add app")
     d = await kelpie.deployed()
@@ -397,6 +406,7 @@ LEGACY = """services:
   api:
     image: busybox:1.37
     command: ["sh", "-c", "echo $$GREETING; sleep 3600"]
+    stop_grace_period: 1s
     environment:
       GREETING: hello
     volumes:
@@ -415,6 +425,7 @@ LEGACY = """services:
   worker:
     image: busybox:1.37
     command: sleep 3600
+    stop_grace_period: 1s
     networks: [backend]
     deploy:
       mode: global

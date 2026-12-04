@@ -67,6 +67,7 @@ services:
   app:
     image: busybox:1.37
     command: sleep 3600
+    stop_grace_period: 1s
     deploy:
       replicas: 2
 EOF
