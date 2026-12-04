@@ -9,7 +9,7 @@ Read the [release notes](https://github.com/DennieDev/kelpie/releases), back up 
 and deploy the new version:
 
 ```sh
-export KELPIE_IMAGE=ghcr.io/denniedev/kelpie:0.2.4
+export KELPIE_IMAGE=ghcr.io/denniedev/kelpie:0.2.5
 docker stack deploy -c docker-compose.yml kelpie
 ```
 
