@@ -14,7 +14,7 @@ Under Endpoints, add one. Kelpie shows a key and the command that starts the age
 ```sh
 docker run -d --name kelpie-agent --restart always \
   -v /var/run/docker.sock:/var/run/docker.sock -v /:/host:ro \
-  -e KELPIE_EDGE_KEY=... ghcr.io/denniedev/kelpie:0.2.3 agent
+  -e KELPIE_EDGE_KEY=... ghcr.io/denniedev/kelpie:0.2.4 agent
 ```
 
 The command names the image of the version the server runs, since agents have to match it.
@@ -53,7 +53,7 @@ Then deploy this stack, with the server's version in the image tags:
 ```yaml title="kelpie-agent.yml"
 services:
   edge:
-    image: ghcr.io/denniedev/kelpie:0.2.3
+    image: ghcr.io/denniedev/kelpie:0.2.4
     command: agent
     environment:
       KELPIE_AGENT_DNS: tasks.agent
@@ -67,7 +67,7 @@ services:
     networks: [agents]
 
   agent:
-    image: ghcr.io/denniedev/kelpie:0.2.3
+    image: ghcr.io/denniedev/kelpie:0.2.4
     command: agent
     secrets: [kelpie_agent_token]
     deploy:
