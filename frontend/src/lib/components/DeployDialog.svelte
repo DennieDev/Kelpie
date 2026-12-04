@@ -9,6 +9,9 @@
 		title,
 		confirmLabel = 'Deploy',
 		busy = false,
+		// Without options it confirms a save that doesn't deploy.
+		options = true,
+		wide = false,
 		children,
 		onconfirm
 	}: {
@@ -16,6 +19,8 @@
 		title: string;
 		confirmLabel?: string;
 		busy?: boolean;
+		options?: boolean;
+		wide?: boolean;
 		children?: Snippet;
 		onconfirm: (options: DeployOptions) => void;
 	} = $props();
@@ -36,44 +41,46 @@
 	}
 </script>
 
-<dialog bind:this={dialog} onclose={() => (open = false)}>
+<dialog bind:this={dialog} class:wide onclose={() => (open = false)}>
 	<form method="dialog" onsubmit={confirm}>
 		<h2>{title}</h2>
 		{#if children}<div class="body">{@render children()}</div>{/if}
 
-		<label class="option">
-			<span class="switch">
-				<input type="checkbox" bind:checked={pullImages} />
-				<span class="track"><span class="thumb"></span></span>
-			</span>
-			<span>
-				<strong>Pull images</strong>
-				<span class="muted">
-					{pullImages
-						? 'Fetch every image from its registry again, so a moved tag like latest is picked up.'
-						: 'Use the images the hosts already have; nothing is fetched.'}
+		{#if options}
+			<label class="option">
+				<span class="switch">
+					<input type="checkbox" bind:checked={pullImages} />
+					<span class="track"><span class="thumb"></span></span>
 				</span>
-			</span>
-		</label>
-		<label class="option">
-			<span class="switch">
-				<input type="checkbox" bind:checked={prune} />
-				<span class="track"><span class="thumb"></span></span>
-			</span>
-			<span>
-				<strong>Prune services</strong>
-				<span class="muted">
-					{prune
-						? 'Remove services that are no longer in the compose file.'
-						: 'Leave services running that were removed from the compose file.'}
+				<span>
+					<strong>Pull images</strong>
+					<span class="muted">
+						{pullImages
+							? 'Fetch every image from its registry again, so a moved tag like latest is picked up.'
+							: 'Use the images the hosts already have; nothing is fetched.'}
+					</span>
 				</span>
-			</span>
-		</label>
+			</label>
+			<label class="option">
+				<span class="switch">
+					<input type="checkbox" bind:checked={prune} />
+					<span class="track"><span class="thumb"></span></span>
+				</span>
+				<span>
+					<strong>Prune services</strong>
+					<span class="muted">
+						{prune
+							? 'Remove services that are no longer in the compose file.'
+							: 'Leave services running that were removed from the compose file.'}
+					</span>
+				</span>
+			</label>
+		{/if}
 
 		<div class="buttons">
 			<button type="button" onclick={() => (open = false)} disabled={busy}>Cancel</button>
 			<button class="primary" type="submit" disabled={busy}>
-				<Icon name="deploy" size={14} />{confirmLabel}
+				{#if options}<Icon name="deploy" size={14} />{/if}{confirmLabel}
 			</button>
 		</div>
 	</form>
@@ -89,6 +96,9 @@
 		color: var(--fg);
 		box-shadow: var(--shadow);
 	}
+	dialog.wide {
+		width: min(64rem, calc(100vw - 2rem));
+	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.35);
 	}
@@ -97,6 +107,10 @@
 	}
 	.body {
 		margin-bottom: 1rem;
+	}
+	.wide .body {
+		max-height: 60vh;
+		overflow: auto;
 	}
 	.option {
 		display: flex;

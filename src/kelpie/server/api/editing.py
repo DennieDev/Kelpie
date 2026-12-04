@@ -12,7 +12,7 @@ from kelpie.auth.access import Access
 from kelpie.config import Settings
 from kelpie.locks import LockTimeout
 from kelpie.models import DeployMode, Outcome, Revision, Role, Stack
-from kelpie.server.api.stacks import DeployOptions, deploy_now
+from kelpie.server.api.stacks import DeployOptions, RevisionOut, deploy_now, revision_out
 from kelpie.server.deps import DB, CurrentAccess, current_user
 from kelpie.sops import KEY_PATTERN, Sops
 from kelpie.stacks.editing import (
@@ -78,6 +78,20 @@ class SaveResult(BaseModel):
     deployment_id: uuid.UUID | None = None
 
 
+class FileChangeOut(BaseModel):
+    path: str
+    before: str | None
+    after: str | None
+    status: str
+    hidden: bool
+
+
+class ChangesOut(BaseModel):
+    # The revision compared against: the one running unless another was asked for.
+    base: RevisionOut | None
+    files: list[FileChangeOut]
+
+
 class SopsInfo(BaseModel):
     available: bool
     recipient: str | None
@@ -138,6 +152,42 @@ async def get_files(stack_id: uuid.UUID, db: DB, access: CurrentAccess, editor: 
     entries = [FileOut(**f.__dict__) for f in result.files]
     has_secrets = await editor.has_secrets(stack, result.commit)
     return FilesOut(commit=result.commit, files=entries, has_secrets=has_secrets)
+
+
+async def _revision(db: DB, stack: Stack, revision_id: uuid.UUID) -> Revision:
+    revision = await db.get(Revision, revision_id)
+    if revision is None or revision.stack_id != stack.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Revision not found.")
+    return revision
+
+
+@router.get("/stacks/{stack_id}/changes")
+async def get_changes(
+    stack_id: uuid.UUID,
+    db: DB,
+    access: CurrentAccess,
+    editor: Editor,
+    to: uuid.UUID,
+    base: uuid.UUID | None = None,
+) -> ChangesOut:
+    """What deploying the `to` revision changes, compared to `base` or the running revision."""
+    access.require(Role.VIEWER, stack_id)
+    stack = await _stack(db, stack_id)
+    target = await _revision(db, stack, to)
+    if base is not None:
+        old: Revision | None = await _revision(db, stack, base)
+    elif stack.last_good_revision_id is not None:
+        old = await db.get(Revision, stack.last_good_revision_id)
+    else:
+        old = None
+    try:
+        files = await editor.changes(stack, old.commit if old else None, target.commit)
+    except EditError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    return ChangesOut(
+        base=revision_out(old) if old else None,
+        files=[FileChangeOut(**f.__dict__) for f in files],
+    )
 
 
 async def _audit_save(

@@ -114,6 +114,42 @@ async def test_save_commits_pushes_and_deploys(env: Env) -> None:
         assert len(list(await db.scalars(select(Deployment)))) == 3
 
 
+async def test_changes_between_commits(env: Env) -> None:
+    await env.setup()
+    first = env.origin.head()
+    env.origin.write("stacks/web/compose.yaml", COMPOSE.replace("alpine", "1.29"))
+    env.origin.remove("stacks/web/conf/nginx.conf")
+    env.origin.write("stacks/web/.env", "MODE=prod\n")
+    env.origin.write("stacks/web/secrets.env", "TOKEN=ENC[x]\n")
+    env.origin.write("stacks/api/compose.yaml", COMPOSE.replace("alpine", "1.28"))
+    second = env.origin.commit("Change web")
+    stack = await env.stack()
+
+    changes = await env.editor.changes(stack, first, second)
+
+    assert [(c.path, c.status, c.hidden) for c in changes] == [
+        ("compose.yaml", "modified", False),
+        (".env", "added", False),
+        ("conf/nginx.conf", "deleted", False),
+        ("secrets.env", "added", True),
+    ]
+    assert changes[0].before == COMPOSE
+    assert changes[0].after == COMPOSE.replace("alpine", "1.29")
+    assert changes[1].before is None
+    assert changes[2].after is None
+    assert changes[3].after is None
+
+
+async def test_changes_without_a_base_lists_every_file(env: Env) -> None:
+    await env.setup()
+    changes = await env.editor.changes(await env.stack(), None, env.origin.head())
+    assert [(c.path, c.status) for c in changes] == [
+        ("compose.yaml", "added"),
+        ("conf/nginx.conf", "added"),
+        ("kelpie.yaml", "added"),
+    ]
+
+
 async def test_add_and_delete_files(env: Env) -> None:
     await env.setup()
     base = env.origin.head()

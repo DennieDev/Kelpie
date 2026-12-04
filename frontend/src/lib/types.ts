@@ -409,6 +409,19 @@ export interface ConflictBody {
 	conflicts: FileConflict[];
 }
 
+export interface FileChange {
+	path: string;
+	before: string | null;
+	after: string | null;
+	status: 'added' | 'deleted' | 'modified';
+	hidden: boolean;
+}
+
+export interface Changes {
+	base: Revision | null;
+	files: FileChange[];
+}
+
 export interface SaveResult {
 	commit: string;
 	branch: string;

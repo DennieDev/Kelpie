@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -189,6 +190,26 @@ async def test_edit_files_through_the_api(api: httpx.AsyncClient, origin: Repo) 
     assert saved.status_code == 200, saved.text
     assert saved.json()["new_revisions"] == 1
     assert origin.log("%s") == "Update .env in web"
+
+    revisions = (await api.get(f"/api/stacks/{stack['id']}/revisions")).json()
+    changes = await api.get(
+        f"/api/stacks/{stack['id']}/changes",
+        params={"to": revisions[0]["id"], "base": revisions[1]["id"]},
+    )
+    assert changes.status_code == 200, changes.text
+    assert changes.json() == {
+        "base": revisions[1],
+        "files": [
+            {"path": ".env", "before": None, "after": "A=1\n", "status": "added", "hidden": False}
+        ],
+    }
+    never_deployed = await api.get(
+        f"/api/stacks/{stack['id']}/changes", params={"to": revisions[0]["id"]}
+    )
+    assert never_deployed.json()["base"] is None
+    assert len(never_deployed.json()["files"]) == 3
+    missing = await api.get(f"/api/stacks/{stack['id']}/changes", params={"to": str(uuid.uuid4())})
+    assert missing.status_code == 404
 
     stale = await api.post(
         f"/api/stacks/{stack['id']}/files",

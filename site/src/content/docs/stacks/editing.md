@@ -8,6 +8,8 @@ the repository always describes what should run.
 
 ## Saving
 
+Saving first shows a diff of every file you changed, with a field for the commit message.
+
 The editor always works against a base: the commit you started editing from. When you save,
 Kelpie fetches first.
 

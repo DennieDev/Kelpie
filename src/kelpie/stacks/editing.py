@@ -20,7 +20,7 @@ from kelpie.deploy.compose import (
     secret_variables,
 )
 from kelpie.forges import Forge, ForgeError, open_pull_request
-from kelpie.git import GitError, GitMirror, Identity, PushRejected
+from kelpie.git import FileEntry, GitError, GitMirror, Identity, PushRejected
 from kelpie.locks import lock
 from kelpie.models import EditMode, Repository, Stack, StackType, User
 from kelpie.process import CommandTimeout, run
@@ -48,6 +48,17 @@ class FileContent:
 class StackFiles:
     commit: str
     files: list[FileContent]
+
+
+@dataclass
+class FileChange:
+    path: str
+    # None when the file doesn't exist on that side, is binary or too large, or is secrets.env.
+    before: str | None
+    after: str | None
+    status: str  # added, deleted or modified
+    # Contents left out: binary, too large, or the encrypted secrets file.
+    hidden: bool = False
 
 
 @dataclass
@@ -193,6 +204,39 @@ class StackEditor:
                 files.append(FileContent(entry.path, content, content is None, entry.size))
         files.sort(key=lambda f: (f.path not in COMPOSE_FILES, f.path))
         return StackFiles(tip, files)
+
+    async def changes(self, stack: Stack, old: str | None, new: str) -> list[FileChange]:
+        """The files of the stack folder that differ between two commits. No `old`: all are new."""
+        repo = stack.repository
+        mirror = self._mirror(repo)
+        commits = [c for c in (old, new) if c]
+        if not all([await mirror.has_commit(c) for c in commits]):
+            async with lock(self.engine, f"sync:{repo.id}"):
+                await self._fetch(repo)
+        before = {e.path: e for e in await mirror.tree_files(old, stack.path)} if old else {}
+        after = {e.path: e for e in await mirror.tree_files(new, stack.path)}
+
+        async def text(entry: FileEntry | None) -> str | None:
+            if entry is None or entry.size > MAX_FILE_SIZE:
+                return None
+            return _decode(await mirror.blob(entry.blob))
+
+        result = []
+        for path in sorted(before.keys() | after.keys()):
+            a, b = before.get(path), after.get(path)
+            if a and b and a.blob == b.blob and a.mode == b.mode:
+                continue
+            status = "added" if a is None else "deleted" if b is None else "modified"
+            if path == SECRETS_FILE:
+                result.append(FileChange(path, None, None, status, hidden=True))
+                continue
+            old_text, new_text = await text(a), await text(b)
+            hidden = (a is not None and old_text is None) or (b is not None and new_text is None)
+            if hidden:
+                old_text = new_text = None
+            result.append(FileChange(path, old_text, new_text, status, hidden))
+        result.sort(key=lambda c: (c.path not in COMPOSE_FILES, c.path))
+        return result
 
     async def _conflicts(
         self, mirror: GitMirror, stack: Stack, base: str, tip: str, changes: dict[str, bytes | None]

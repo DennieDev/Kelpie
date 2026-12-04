@@ -7,12 +7,14 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import CodeEditor from '#lib/components/CodeEditor.svelte';
 	import DeployDialog from '#lib/components/DeployDialog.svelte';
+	import FileChanges from '#lib/components/FileChanges.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import MergeEditor from '#lib/components/MergeEditor.svelte';
 	import { can } from '#lib/session.svelte.ts';
 	import type {
 		ConflictBody,
 		DeployOptions,
+		FileChange,
 		FileConflict,
 		SaveResult,
 		Stack,
@@ -39,6 +41,7 @@
 	// Set when saving should also deploy; kept while a conflict or validation error is resolved.
 	let deployOptions = $state<DeployOptions | undefined>();
 	let askingDeploy = $state(false);
+	let reviewing = $state(false);
 
 	const paths = $derived(
 		Object.keys({ ...original, ...current }).sort((a, b) =>
@@ -46,6 +49,18 @@
 		)
 	);
 	const changed = $derived(paths.filter((p) => original[p] !== current[p]));
+	const changes = $derived<FileChange[]>(
+		changed.map((path) => {
+			const state = fileState(path);
+			return {
+				path,
+				before: original[path] ?? null,
+				after: current[path] ?? null,
+				status: state === 'new' ? 'added' : (state ?? 'modified'),
+				hidden: binary.includes(path)
+			};
+		})
+	);
 
 	function fileState(path: string): 'new' | 'deleted' | 'modified' | undefined {
 		if (original[path] === current[path]) return undefined;
@@ -118,6 +133,7 @@
 			saved = result;
 			conflict = undefined;
 			askingDeploy = false;
+			reviewing = false;
 			if (result.deployment_id) await goto(`/stacks/${id}`);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
@@ -132,6 +148,7 @@
 				error = errorMessage(e);
 			}
 			askingDeploy = false;
+			reviewing = false;
 		} finally {
 			busy = false;
 		}
@@ -243,12 +260,31 @@
 		title="Save and deploy {stack.name}"
 		confirmLabel="Save and deploy"
 		busy={busy}
+		wide
 		onconfirm={saveAndDeploy}
 	>
 		<p>
 			Commits {changed.length} change{changed.length === 1 ? '' : 's'} to
 			<code>{stack.repository.name}</code>, then deploys the new revision.
 		</p>
+		{#if askingDeploy}<FileChanges files={changes} />{/if}
+		<input class="message" bind:value={message} placeholder="Commit message (optional)" maxlength="5000" aria-label="Commit message" />
+	</DeployDialog>
+	<DeployDialog
+		bind:open={reviewing}
+		title="Save changes to {stack.name}"
+		confirmLabel={stack.edit_mode === 'pr' ? 'Open pull request' : 'Save'}
+		busy={busy}
+		options={false}
+		wide
+		onconfirm={saveOnly}
+	>
+		<p>
+			{stack.edit_mode === 'pr' ? 'Pushes a branch with' : 'Commits'}
+			{changed.length} change{changed.length === 1 ? '' : 's'} to <code>{stack.repository.name}</code>.
+		</p>
+		{#if reviewing}<FileChanges files={changes} />{/if}
+		<input class="message" bind:value={message} placeholder="Commit message (optional)" maxlength="5000" aria-label="Commit message" />
 	</DeployDialog>
 
 	<div class="page-header">
@@ -332,8 +368,12 @@
 
 	{#if editable}
 		<div class="panel save">
-			<input bind:value={message} placeholder="Commit message (optional)" maxlength="5000" />
-			<button onclick={saveOnly} disabled={busy || changed.length === 0}>
+			<span class="muted summary">
+				{changed.length
+					? `${changed.length} unsaved change${changed.length === 1 ? '' : 's'}`
+					: 'No changes'}
+			</span>
+			<button onclick={() => (reviewing = true)} disabled={busy || changed.length === 0}>
 				{busy && !deployOptions
 					? 'Saving…'
 					: `Save${changed.length ? ` ${changed.length} change${changed.length === 1 ? '' : 's'}` : ''}`}
@@ -486,8 +526,13 @@
 		margin-top: 1rem;
 		padding: 0.75rem;
 	}
-	.save input {
+	.save .summary {
 		flex: 1;
+	}
+	.message {
+		width: 100%;
+		margin-top: 0.8rem;
+		box-sizing: border-box;
 	}
 	.actions {
 		display: flex;
