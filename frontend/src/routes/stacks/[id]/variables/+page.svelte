@@ -21,6 +21,7 @@ secrets:
     environment: DB_PASSWORD   # the key in secrets.env`;
 
 	const id = $derived(page.params.id ?? '');
+	const tab = $derived(page.url.searchParams.get('tab') ?? 'variables');
 	const editable = $derived(can('editor', id));
 
 	let stack = $state<Stack | undefined>();
@@ -191,152 +192,119 @@ secrets:
 		{/if}
 	</div>
 {/if}
+
+<nav class="tabs">
+	<a href="?tab=variables" class:active={tab === 'variables'}>
+		Variables <span class="count">{plainKeys.length}</span>{#if plainDirty}<span class="dot" title="Unsaved changes"></span>{/if}
+	</a>
+	<a href="?tab=encrypted" class:active={tab === 'encrypted'}>
+		Encrypted <span class="count">{shown.length}</span>{#if dirty}<span class="dot" title="Unsaved changes"></span>{/if}
+	</a>
+	{#if external.length}
+		<a href="?tab=swarm" class:active={tab === 'swarm'}>
+			Swarm secrets <span class="count">{external.length}</span>
+		</a>
+	{/if}
+</nav>
+
 {#if error}<p class="error">{error}</p>{/if}
 
-<h2>Variables</h2>
-<p class="warning">
-	Stored in <code>{stack?.path}/.env</code> as <strong>plain text in git</strong>: anyone who can
-	read the repository can read them. Use them for settings such as URLs and log levels, and put
-	passwords and tokens under encrypted variables below.
-</p>
-<p class="muted">
-	Use a variable in the compose file as <code>{'${NAME}'}</code>, for instance
-	<code>{'LOG_LEVEL: ${LOG_LEVEL}'}</code> under <code>environment:</code>. A variable the compose
-	file doesn't mention reaches no container.
-</p>
-<table>
-	<thead>
-		<tr><th>Name</th><th>Value</th><th></th></tr>
-	</thead>
-	<tbody>
-		{#each plainKeys as key (key)}
-			<tr>
-				<td>
-					<code>{key}</code>
-					{#if compose && !referenced(compose, key)}
-						<span class="muted unused" title="Add {'${' + key + '}'} to the compose file to use it"
-							>not used in the compose file</span
-						>
-					{/if}
-				</td>
-				<td>
-					{#if editable}
-						<input bind:value={plain[key]} autocomplete="off" />
-					{:else}
-						<code>{plain[key]}</code>
-					{/if}
-				</td>
-				<td>
-					{#if editable}
-						<button class="link" onclick={() => delete plain[key]}>remove</button>
-					{/if}
-				</td>
-			</tr>
-		{:else}
-			<tr><td colspan="3" class="muted">No variables in <code>.env</code> yet.</td></tr>
-		{/each}
-	</tbody>
-</table>
-{#if editable}
-	<p class="row">
-		<input bind:value={plainName} placeholder="NAME" />
-		<input class="grow" bind:value={plainValue} placeholder="value" autocomplete="off" />
-		<button onclick={addPlain}>Add</button>
-	</p>
-	<p class="row">
-		<input class="grow" bind:value={plainMessage} placeholder="Commit message (optional)" />
-		<button onclick={savePlain} disabled={plainBusy || !plainDirty}>Save variables</button>
-	</p>
-{/if}
+{#if tab === 'encrypted'}
+	{#if sops && !sops.available}
+		<p class="error">
+			KELPIE_AGE_KEY is not set, so Kelpie can't read or write encrypted variables. Generate one with
+			<code>kelpie generate-age-key</code>.
+		</p>
+	{:else}
+		<p class="intro">
+			Encrypted with SOPS in <code>{stack?.path}/secrets.env</code> and decrypted only when deploying.
+			For passwords, tokens and keys.
+		</p>
+		<details class="help">
+			<summary>Using them in the compose file</summary>
+			<p>A service gets a value in one of two ways, shown here for <code>DB_PASSWORD</code> and <code>API_KEY</code>:</p>
+			<pre class="example">{EXAMPLE}</pre>
+			<p>
+				Prefer the first: the value reaches the container as a file and stays out of
+				<code>docker inspect</code>. Use <code>{'${KEY}'}</code> for programs that can only read
+				environment variables.
+			</p>
+			{#if sops?.recipient}
+				<p>
+					Kelpie's public key: <code class="key">{sops.recipient}</code>. Add it to the repository's
+					<code>.sops.yaml</code> next to your own key so both of you can decrypt.
+				</p>
+			{/if}
+		</details>
 
-<h2>Encrypted variables</h2>
-{#if sops && !sops.available}
-	<p class="error">
-		KELPIE_AGE_KEY is not set, so Kelpie can't read or write encrypted variables. Generate one with
-		<code>kelpie generate-age-key</code>.
-	</p>
-{:else}
-	<p class="muted">
-		Stored in <code>{stack?.path}/secrets.env</code>, encrypted with SOPS, and decrypted only when
-		deploying. A service gets a value in one of two ways, shown here for <code>DB_PASSWORD</code>
-		and <code>API_KEY</code>:
-	</p>
-	<pre class="panel example">{EXAMPLE}</pre>
-	<p class="muted">
-		Prefer the first: the value reaches the container as a file and stays out of
-		<code>docker inspect</code>. Use <code>{'${KEY}'}</code> for programs that can only read
-		environment variables.
-	</p>
-
-	<table>
-		<thead>
-			<tr>
-				<th>Name</th>
-				<th>
-					Value
-					{#if values === null && keys.length && editable}
-						<button class="link" onclick={() => load(true)}>reveal</button>
-					{/if}
-				</th>
-				<th></th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each shown as key (key)}
-				<tr class:removed={removed.includes(key)}>
-					<td><code>{key}</code></td>
-					<td>
-						{#if removed.includes(key)}
-							<span class="muted">will be removed</span>
-						{:else if key in edits}
-							<input type="password" bind:value={edits[key]} placeholder="new value" autocomplete="off" />
-						{:else if values}
-							<code>{values[key]}</code>
-							<button class="link" onclick={() => (edits[key] = values?.[key] ?? '')}>change</button>
-						{:else}
-							<span class="muted">••••••••</span>
-							{#if editable}
-								<button class="link" onclick={() => (edits[key] = '')}>change</button>
-							{/if}
+		<table>
+			<thead>
+				<tr>
+					<th class="name">Name</th>
+					<th>
+						Value
+						{#if values === null && keys.length && editable}
+							<button class="link" onclick={() => load(true)}>reveal</button>
 						{/if}
-					</td>
-					<td>
-						{#if !removed.includes(key) && editable}
-							<button class="link" onclick={() => remove(key)}>remove</button>
-						{/if}
-					</td>
+					</th>
+					<th class="actions"></th>
 				</tr>
-			{:else}
-				<tr><td colspan="3" class="muted">No encrypted variables in <code>secrets.env</code> yet.</td></tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				{#each shown as key (key)}
+					<tr class:removed={removed.includes(key)}>
+						<td><code>{key}</code></td>
+						<td>
+							{#if removed.includes(key)}
+								<span class="muted">will be removed</span>
+							{:else if key in edits}
+								<input type="password" bind:value={edits[key]} placeholder="new value" autocomplete="off" />
+							{:else if values}
+								<code>{values[key]}</code>
+							{:else}
+								<span class="muted">••••••••</span>
+							{/if}
+						</td>
+						<td class="actions">
+							{#if editable && !removed.includes(key)}
+								{#if !(key in edits)}
+									<button class="link" onclick={() => (edits[key] = values?.[key] ?? '')}>change</button>
+								{/if}
+								<button class="link" onclick={() => remove(key)}>remove</button>
+							{/if}
+						</td>
+					</tr>
+				{:else}
+					<tr><td colspan="3" class="muted">No encrypted variables yet.</td></tr>
+				{/each}
+			</tbody>
+			{#if editable}
+				<tfoot>
+					<tr>
+						<td colspan="3">
+							<form class="add" onsubmit={(e) => { e.preventDefault(); add(); }}>
+								<input bind:value={newKey} placeholder="NEW_NAME" aria-label="New encrypted variable name" />
+								<button disabled={!newKey.trim()}>Add</button>
+							</form>
+						</td>
+					</tr>
+				</tfoot>
+			{/if}
+		</table>
 
-	{#if editable}
-		<p class="row">
-			<input bind:value={newKey} placeholder="NAME" />
-			<button onclick={add}>Add</button>
-		</p>
-		<p class="row">
-			<input class="grow" bind:value={message} placeholder="Commit message (optional)" />
-			<button onclick={save} disabled={busy || !dirty}>Save encrypted variables</button>
-		</p>
+		{#if editable && dirty}
+			<div class="panel savebar">
+				<input bind:value={message} placeholder="Commit message (optional)" aria-label="Commit message" />
+				<button onclick={() => ((edits = {}), (removed = []))} disabled={busy}>Discard</button>
+				<button class="primary" onclick={save} disabled={busy}>Save encrypted variables</button>
+			</div>
+		{/if}
 	{/if}
-	{#if sops?.recipient}
-		<p class="muted small">
-			Kelpie's public key: <code>{sops.recipient}</code>. Add it to the repository's
-			<code>.sops.yaml</code> next to your own key so both of you can decrypt.
-		</p>
-	{/if}
-{/if}
-
-{#if external.length}
-	<h2>Swarm secrets outside git</h2>
-	<p class="muted">
-		The compose file uses these as external secrets: they were created in Swarm directly, for
-		instance with <code>docker secret create</code>, and are not stored in the repository. Swarm
-		secrets can't be changed in place; create one under a new name and point the compose file at
-		it.
+{:else if tab === 'swarm'}
+	<p class="intro">
+		External secrets the compose file uses, created in Swarm directly (for instance with
+		<code>docker secret create</code>) and not stored in git. Swarm can't change a secret in place:
+		create one under a new name and point the compose file at it.
 	</p>
 	<table>
 		<thead><tr><th>Swarm secret</th></tr></thead>
@@ -346,44 +314,176 @@ secrets:
 			{/each}
 		</tbody>
 	</table>
+{:else}
+	<p class="intro">
+		Plain text in <code>{stack?.path}/.env</code>, readable by anyone with access to the repository.
+		For settings such as URLs and log levels; put passwords and tokens under
+		<a href="?tab=encrypted">Encrypted</a>.
+	</p>
+	<details class="help">
+		<summary>Using them in the compose file</summary>
+		<p>
+			Use a variable as <code>{'${NAME}'}</code>, for instance <code>{'LOG_LEVEL: ${LOG_LEVEL}'}</code>
+			under <code>environment:</code>. A variable the compose file doesn't mention reaches no
+			container.
+		</p>
+	</details>
+
+	<table>
+		<thead>
+			<tr><th class="name">Name</th><th>Value</th><th class="actions"></th></tr>
+		</thead>
+		<tbody>
+			{#each plainKeys as key (key)}
+				<tr>
+					<td>
+						<code>{key}</code>
+						{#if compose && !referenced(compose, key)}
+							<span class="unused" title="Add {'${' + key + '}'} to the compose file to use it">unused</span>
+						{/if}
+					</td>
+					<td>
+						{#if editable}
+							<input bind:value={plain[key]} autocomplete="off" aria-label="Value of {key}" />
+						{:else}
+							<code>{plain[key]}</code>
+						{/if}
+					</td>
+					<td class="actions">
+						{#if editable}
+							<button class="link" onclick={() => delete plain[key]}>remove</button>
+						{/if}
+					</td>
+				</tr>
+			{:else}
+				<tr><td colspan="3" class="muted">No variables yet.</td></tr>
+			{/each}
+		</tbody>
+		{#if editable}
+			<tfoot>
+				<tr>
+					<td colspan="3">
+						<form class="add" onsubmit={(e) => { e.preventDefault(); addPlain(); }}>
+							<input bind:value={plainName} placeholder="NEW_NAME" aria-label="New variable name" />
+							<input class="grow" bind:value={plainValue} placeholder="value" autocomplete="off" aria-label="New variable value" />
+							<button disabled={!plainName.trim()}>Add</button>
+						</form>
+					</td>
+				</tr>
+			</tfoot>
+		{/if}
+	</table>
+
+	{#if editable && plainDirty}
+		<div class="panel savebar">
+			<input bind:value={plainMessage} placeholder="Commit message (optional)" aria-label="Commit message" />
+			<button onclick={() => (plain = { ...plainOriginal })} disabled={plainBusy}>Discard</button>
+			<button class="primary" onclick={savePlain} disabled={plainBusy}>Save variables</button>
+		</div>
+	{/if}
 {/if}
 
 <style>
-	h2 {
-		margin-top: 2rem;
+	.tabs {
+		margin-bottom: 1rem;
 	}
-	.row {
-		display: flex;
-		gap: 0.75rem;
+	.count {
+		margin-left: 0.3rem;
+		color: var(--muted);
+		font-size: 0.85em;
 	}
-	.grow {
-		flex: 1;
+	.dot {
+		display: inline-block;
+		width: 6px;
+		height: 6px;
+		margin-left: 0.35rem;
+		border-radius: 50%;
+		background: var(--accent);
+		vertical-align: middle;
 	}
-	tr.removed td {
-		opacity: 0.6;
+	.intro {
+		max-width: 52rem;
+		margin: 0 0 0.5rem;
+		color: var(--muted);
 	}
-	.small {
-		font-size: 0.85rem;
+	.help {
+		margin-bottom: 1rem;
+		max-width: 52rem;
+		font-size: 0.9rem;
+	}
+	.help summary {
+		cursor: pointer;
+		color: var(--accent);
+	}
+	.help p {
+		color: var(--muted);
 	}
 	.example {
 		margin: 0 0 0.75rem;
+		padding: 0.75rem 1rem;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: var(--panel);
 		overflow-x: auto;
 		line-height: 1.45;
+	}
+	.key {
+		word-break: break-all;
 	}
 	.notice {
 		margin-bottom: 1rem;
 	}
-	.warning {
-		padding: 0.6rem 0.85rem;
-		border-left: 3px solid var(--warn);
-		border-radius: 4px;
-		background: color-mix(in srgb, var(--warn) 10%, transparent);
+	th.name {
+		width: 30%;
 	}
-	.unused {
-		margin-left: 0.5rem;
-		font-size: 0.8rem;
+	.actions {
+		width: 1%;
+		white-space: nowrap;
+		text-align: right;
+	}
+	.actions .link + .link {
+		margin-left: 0.75rem;
+	}
+	tr.removed td {
+		opacity: 0.6;
 	}
 	td input {
 		width: 100%;
+	}
+	tbody td input:not(:hover, :focus) {
+		border-color: transparent;
+		background: transparent;
+	}
+	.unused {
+		margin-left: 0.5rem;
+		padding: 0.05rem 0.4rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		font-size: 0.75rem;
+		color: var(--muted);
+		cursor: help;
+	}
+	.add {
+		display: flex;
+		gap: 0.6rem;
+	}
+	.add input:first-child {
+		width: 30%;
+		flex: none;
+	}
+	.grow {
+		flex: 1;
+	}
+	.savebar {
+		position: sticky;
+		bottom: 1rem;
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		margin-top: 1rem;
+		padding: 0.75rem;
+	}
+	.savebar input {
+		flex: 1;
 	}
 </style>
