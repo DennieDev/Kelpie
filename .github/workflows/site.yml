@@ -4,6 +4,11 @@ name: Site
 # publish a docs fix between releases.
 on:
   workflow_call:
+    inputs:
+      deploy:
+        # The release workflow builds early and deploys once the image is published.
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -38,6 +43,7 @@ jobs:
 
   deploy:
     needs: build
+    if: inputs.deploy != false
     runs-on: ubuntu-latest
     permissions:
       pages: write
