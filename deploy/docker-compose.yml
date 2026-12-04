@@ -14,19 +14,6 @@ services:
   server:
     image: ${KELPIE_IMAGE:-ghcr.io/denniedev/kelpie:latest}
     command: server
-    environment:
-      KELPIE_PUBLIC_URL: https://kelpie.example.com
-      # Subnet of the traefik network: docker network inspect traefik -f '{{(index .IPAM.Config 0).Subnet}}'
-      # Behind Cloudflare or another CDN, add its ranges too (comma-separated).
-      KELPIE_TRUSTED_PROXIES: 10.0.0.0/8
-      KELPIE_AGENT_DNS: tasks.agent
-      KELPIE_COMMIT_NAME: Kelpie
-      KELPIE_COMMIT_EMAIL: kelpie@example.com
-    secrets:
-      - kelpie_database_url
-      - kelpie_secret_key
-      - kelpie_age_key
-      - kelpie_agent_token
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz')"]
       interval: 15s
@@ -37,20 +24,23 @@ services:
       placement:
         constraints: [node.role == manager]
       update_config:
-        # The old server keeps running until the new one is healthy, so a deploy of this
-        # stack started from Kelpie itself completes. See
-        # https://kelpie.run/operations/self-managed/
         order: start-first
       labels:
         - traefik.enable=true
         - traefik.swarm.network=traefik
-        # Through Swarm's virtual IP, which only includes healthy tasks. Otherwise Traefik sends
-        # requests to the new server before it is ready, and upgrades answer 502 for a while.
         - traefik.swarm.lbswarm=true
         - traefik.http.routers.kelpie.rule=Host(`kelpie.example.com`)
         - traefik.http.routers.kelpie.entrypoints=websecure
         - traefik.http.routers.kelpie.tls=true
         - traefik.http.services.kelpie.loadbalancer.server.port=8000
+    environment:
+      KELPIE_PUBLIC_URL: https://kelpie.example.com
+      # Subnet of the traefik network: docker network inspect traefik -f '{{(index .IPAM.Config 0).Subnet}}'
+      # Behind Cloudflare or another CDN, add its ranges too (comma-separated).
+      KELPIE_TRUSTED_PROXIES: 10.0.0.0/8
+      KELPIE_AGENT_DNS: tasks.agent
+      KELPIE_COMMIT_NAME: Kelpie
+      KELPIE_COMMIT_EMAIL: kelpie@example.com
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /data/kelpie/data:/var/lib/kelpie
@@ -58,12 +48,15 @@ services:
       - default
       - agents
       - traefik
+    secrets:
+      - kelpie_database_url
+      - kelpie_secret_key
+      - kelpie_age_key
+      - kelpie_agent_token
 
   agent:
     image: ${KELPIE_IMAGE:-ghcr.io/denniedev/kelpie:latest}
     command: agent
-    secrets:
-      - kelpie_agent_token
     deploy:
       mode: global
     volumes:
@@ -71,23 +64,24 @@ services:
       - /:/host:ro
     networks:
       - agents
+    secrets:
+      - kelpie_agent_token
 
   postgres:
     image: postgres:18-alpine
+    deploy:
+      placement:
+        constraints: [node.role == manager]
     environment:
       POSTGRES_USER: kelpie
       POSTGRES_DB: kelpie
       POSTGRES_PASSWORD_FILE: /run/secrets/kelpie_postgres_password
-    secrets:
-      - kelpie_postgres_password
-    deploy:
-      placement:
-        # With more than one manager, pin the database to one node with a label instead.
-        constraints: [node.role == manager]
     volumes:
       - /data/kelpie/postgres:/var/lib/postgresql
     networks:
       - default
+    secrets:
+      - kelpie_postgres_password
 
 networks:
   default:
