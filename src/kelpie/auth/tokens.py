@@ -10,7 +10,7 @@ from kelpie.auth.sessions import TOUCH_INTERVAL, hash_token
 from kelpie.models import ApiToken, Role, User
 
 # Recognizable in leaked text, so secret scanners can flag it.
-TOKEN_PREFIX = "sw_"  # noqa: S105
+TOKEN_PREFIX = "kp_"  # noqa: S105
 SHOWN_PREFIX_LENGTH = 10
 
 

@@ -48,7 +48,7 @@ async def create(app: httpx.AsyncClient, name: str, role: str = "viewer", **body
 
 async def test_token_acts_as_its_user_with_capped_role(app: httpx.AsyncClient) -> None:
     value = await create(app, "reader")
-    assert value.startswith("sw_")
+    assert value.startswith("kp_")
 
     listed = (await app.get("/api/tokens")).json()
     assert [t["name"] for t in listed] == ["reader"]
@@ -82,7 +82,7 @@ async def test_token_cannot_create_tokens_or_change_the_password(app: httpx.Asyn
 
 
 async def test_bad_token_never_falls_back_to_the_cookie(app: httpx.AsyncClient) -> None:
-    for header in ("Bearer sw_wrong", "Bearer ", "Basic abc"):
+    for header in ("Bearer kp_wrong", "Bearer ", "Basic abc"):
         response = await app.get("/api/auth/me", headers={"Authorization": header})
         assert response.status_code == 401, header
     assert (await app.get("/api/auth/me")).status_code == 200

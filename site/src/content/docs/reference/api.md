@@ -7,7 +7,7 @@ Scripts use the same API as the UI, authenticated with a token instead of a logi
 under Account, API tokens, and send it as a bearer token:
 
 ```sh
-curl -H "Authorization: Bearer sw_..." \
+curl -H "Authorization: Bearer kp_..." \
   https://kelpie.example.com/api/stacks
 ```
 
