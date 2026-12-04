@@ -6,9 +6,12 @@
 
 <span class="logo">
 	<svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-		<polygon class="cell" points="19.97,31.12 29.76,36.77 29.76,48.07 19.97,53.72 10.19,48.07 10.19,36.77" />
-		<polygon class="cell" points="44.03,31.12 53.81,36.77 53.81,48.07 44.03,53.72 34.24,48.07 34.24,36.77" />
-		<polygon class="cell honey" points="32.00,10.28 41.79,15.93 41.79,27.23 32.00,32.88 22.21,27.23 22.21,15.93" />
+		<rect class="bar" x="10" y="7" width="10" height="50" rx="3" />
+		<rect class="bar" x="37.5" y="7" width="16" height="7" rx="2.5" />
+		<rect class="bar" x="29.75" y="17.75" width="16" height="7" rx="2.5" />
+		<rect class="bar brand" x="22" y="28.5" width="16" height="7" rx="2.5" />
+		<rect class="bar" x="29.75" y="39.25" width="16" height="7" rx="2.5" />
+		<rect class="bar" x="37.5" y="50" width="16" height="7" rx="2.5" />
 	</svg>
 	{#if name}<span class="name">kelpie</span>{/if}
 </span>
@@ -22,16 +25,12 @@
 	svg {
 		flex: none;
 	}
-	.cell {
+	.bar {
 		fill: var(--fg);
-		stroke: var(--fg);
-		stroke-width: 2.4;
-		stroke-linejoin: round;
 	}
 	/* The brand colour lives in the mark only; amber in the UI itself means a warning. */
-	.honey {
+	.brand {
 		fill: light-dark(#d98a0b, #f5a524);
-		stroke: light-dark(#d98a0b, #f5a524);
 	}
 	.name {
 		font-family: var(--mono);
