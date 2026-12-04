@@ -85,7 +85,7 @@
 </p>
 
 {#if saved}
-	<div class="panel">
+	<div class="panel saved">
 		{#if saved.result.pull_request_url}
 			<p>
 				Opened a pull request for {saved.name}:
@@ -199,6 +199,15 @@
 <style>
 	.warn {
 		color: var(--warn);
+	}
+	.saved {
+		margin-bottom: 1.25rem;
+	}
+	.saved p {
+		margin: 0;
+	}
+	.saved p + p {
+		margin-top: 0.4rem;
 	}
 	.no-repository {
 		grid-column: 1 / -1;
