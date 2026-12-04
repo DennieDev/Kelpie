@@ -8,9 +8,9 @@
 	import DeployDialog from '#lib/components/DeployDialog.svelte';
 	import DeployProgress from '#lib/components/DeployProgress.svelte';
 	import DeploymentRow from '#lib/components/DeploymentRow.svelte';
-	import FileChanges from '#lib/components/FileChanges.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import ImageUpdates from '#lib/components/ImageUpdates.svelte';
+	import RevisionChanges from '#lib/components/RevisionChanges.svelte';
 	import StackServices from '#lib/components/StackServices.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { isActive } from '#lib/deploy.ts';
@@ -19,7 +19,6 @@
 	import { poll } from '#lib/poll.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
 	import type {
-		Changes,
 		Deployment,
 		DeployOptions,
 		ImageCheck,
@@ -94,21 +93,9 @@
 	let toDeploy = $state<Revision | undefined>();
 	const deployTarget = $derived(toDeploy ?? stack.data?.latest_revision ?? undefined);
 
-	let changes = $state<Changes | undefined>();
-	let changesError = $state<string | undefined>();
-
-	async function deploy(revision?: Revision) {
+	function deploy(revision?: Revision) {
 		toDeploy = revision;
 		asking = true;
-		changes = undefined;
-		changesError = undefined;
-		const target = revision ?? stack.data?.latest_revision;
-		if (!target) return;
-		try {
-			changes = await api.get<Changes>(`/stacks/${id}/changes?to=${target.id}`);
-		} catch (e) {
-			changesError = errorMessage(e);
-		}
 	}
 
 	async function confirmDeploy(options: DeployOptions) {
@@ -186,22 +173,7 @@
 			<p class="muted">An older revision: this rolls the stack back to it.</p>
 		{/if}
 	{/if}
-	{#if changesError}
-		<p class="error">Could not load the changes: {changesError}</p>
-	{:else if !changes}
-		<p class="muted">Loading changes…</p>
-	{:else if changes.base?.id === deployTarget?.id}
-		<p class="muted">This revision is already running; deploying it again changes no files.</p>
-	{:else}
-		<p class="muted">
-			{#if changes.base}
-				Changes since the running revision <code>{changes.base.commit.slice(0, 10)}</code>:
-			{:else}
-				Never deployed by Kelpie, so every file is new:
-			{/if}
-		</p>
-		{#if asking}<FileChanges files={changes.files} />{/if}
-	{/if}
+	{#if asking && deployTarget}<RevisionChanges stackId={id} revisionId={deployTarget.id} />{/if}
 </DeployDialog>
 <Status loading={stack.loading && !stack.data} error={stack.error} />
 

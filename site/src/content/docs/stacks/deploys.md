@@ -12,8 +12,8 @@ default. It decides what happens when a new revision arrives:
 - `approve`: wait until someone with permission approves it.
 - `manual`: record it and do nothing else. Someone deploys it from the stack page.
 
-Deploying from the stack page shows what changes first: a diff of the stack's files between the
-running revision and the one being deployed. `secrets.env` is listed when it changed, without
+Deploying from the stack page, or approving a deployment, shows what changes first: a diff of
+the stack's files between the running revision and the one being deployed. `secrets.env` is listed when it changed, without
 its values.
 
 ## Stages

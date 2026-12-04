@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
 	import Crumbs from '#lib/components/Crumbs.svelte';
+	import RevisionChanges from '#lib/components/RevisionChanges.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
@@ -80,6 +81,10 @@
 		</dl>
 	</div>
 
+	{#if d.status === 'awaiting_approval' || d.status === 'pending'}
+		<h2>What this deploys</h2>
+		<RevisionChanges stackId={d.stack_id} revisionId={d.revision.id} />
+	{/if}
 
 	<ol class="stages">
 		{#each STAGES as stage (stage)}

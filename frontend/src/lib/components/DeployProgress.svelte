@@ -6,6 +6,8 @@
 	import { poll } from '../poll.svelte';
 	import type { DeploymentDetail } from '../types';
 	import Badge from './Badge.svelte';
+	import DeployDialog from './DeployDialog.svelte';
+	import RevisionChanges from './RevisionChanges.svelte';
 
 	let {
 		id,
@@ -20,6 +22,7 @@
 
 	let busy = $state(false);
 	let error = $state<string | undefined>();
+	let approving = $state(false);
 
 	const latest = $derived(deployment.data?.events.at(-1));
 
@@ -28,6 +31,7 @@
 		error = undefined;
 		try {
 			await api.post(`/deployments/${id}/${action}`);
+			approving = false;
 			await deployment.refresh();
 		} catch (e) {
 			error = errorMessage(e);
@@ -39,6 +43,19 @@
 
 {#if deployment.data}
 	{@const d = deployment.data}
+	<DeployDialog
+		bind:open={approving}
+		title="Approve deploy of {d.stack_name}"
+		confirmLabel="Approve and deploy"
+		{busy}
+		options={false}
+		wide
+		onconfirm={() => act('approve')}
+	>
+		<p><code>{d.revision.commit.slice(0, 10)}</code> {d.revision.message}</p>
+		{#if approving}<RevisionChanges stackId={d.stack_id} revisionId={d.revision.id} />{/if}
+		{#if error}<p class="error">{error}</p>{/if}
+	</DeployDialog>
 	<div class="panel progress" class:failed={d.status === 'failed'}>
 		<div class="head">
 			<strong>
@@ -49,7 +66,7 @@
 			<Badge value={d.status.replace('_', ' ')} />
 			<span class="spacer"></span>
 			{#if operator && d.status === 'awaiting_approval'}
-				<button class="small" onclick={() => act('approve')} disabled={busy}>Approve</button>
+				<button class="small" onclick={() => (approving = true)} disabled={busy}>Approve</button>
 			{/if}
 			{#if operator && (d.status === 'awaiting_approval' || d.status === 'pending')}
 				<button class="small" onclick={() => act('cancel')} disabled={busy}>Cancel</button>
