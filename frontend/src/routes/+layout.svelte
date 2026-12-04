@@ -2,9 +2,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { api } from '#lib/api.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { releaseUrl } from '#lib/format.ts';
 	import { live, subscribe } from '#lib/live.svelte.ts';
 	import { can, loadSession, logOut, session } from '#lib/session.svelte.ts';
 	import '#lib/styles.css';
@@ -74,6 +76,15 @@
 
 	const isLogin = $derived(page.url.pathname === '/login');
 	let menuOpen = $state(false);
+	let version = $state<string | undefined>();
+
+	$effect(() => {
+		if (!session.user || version) return;
+		api
+			.get<{ version: string }>('/healthz')
+			.then((health) => (version = health.version))
+			.catch(() => {});
+	});
 
 	$effect(() => {
 		if (isLogin || session.checked) return;
@@ -173,6 +184,11 @@
 					<Icon name="logout" size={14} />
 				</button>
 			</div>
+			{#if version}
+				<a class="version" href={releaseUrl(version)} target="_blank" rel="noreferrer">
+					Kelpie {version}
+				</a>
+			{/if}
 		</aside>
 		{#if menuOpen}
 			<button class="scrim" aria-label="Close menu" onclick={() => (menuOpen = false)}></button>
@@ -256,6 +272,15 @@
 		gap: 0.5rem;
 		padding: 0.85rem 1rem;
 		border-top: 1px solid var(--border);
+	}
+	.version {
+		margin-top: -0.45rem;
+		padding: 0 1rem 0.8rem;
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.version:hover {
+		color: var(--fg);
 	}
 	.who {
 		flex: 1;

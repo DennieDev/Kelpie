@@ -53,3 +53,9 @@ export function degraded(s: {
 	const stuck = ['paused', 'rollback_paused'].includes(s.update_status?.state ?? '');
 	return short || stuck;
 }
+
+/** The release page for a version as Python reports it (0.3.0rc1 is tagged v0.3.0-rc.1). */
+export function releaseUrl(version: string): string {
+	const tag = version.replace(/rc(\d+)$/, '-rc.$1');
+	return `https://github.com/DennieDev/kelpie/releases/tag/v${tag}`;
+}

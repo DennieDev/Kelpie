@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, it } from 'vitest';
-import { bytes, degraded, replicas, shortId } from './format';
+import { bytes, degraded, releaseUrl, replicas, shortId } from './format';
 
 it('formats bytes', () => {
 	expect(bytes(null)).toBe('–');
@@ -27,4 +27,9 @@ it('flags services short of replicas or with a stuck update', () => {
 	expect(degraded({ ...base, replicas_running: 2 })).toBe(true);
 	expect(degraded({ ...base, update_status: { state: 'paused' } })).toBe(true);
 	expect(degraded({ ...base, update_status: { state: 'completed' } })).toBe(false);
+});
+
+it('links a version to its release', () => {
+	expect(releaseUrl('0.2.4')).toBe('https://github.com/DennieDev/kelpie/releases/tag/v0.2.4');
+	expect(releaseUrl('0.3.0rc1')).toBe('https://github.com/DennieDev/kelpie/releases/tag/v0.3.0-rc.1');
 });
