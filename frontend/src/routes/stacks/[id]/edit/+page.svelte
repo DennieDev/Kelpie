@@ -266,7 +266,7 @@
 			</p>
 		</div>
 		<div class="toolbar">
-			<a class="button" href="/stacks/{id}/secrets"><Icon name="secrets" size={14} />Secrets</a>
+			<a class="button" href="/stacks/{id}/variables"><Icon name="secrets" size={14} />Variables &amp; secrets</a>
 		</div>
 	</div>
 

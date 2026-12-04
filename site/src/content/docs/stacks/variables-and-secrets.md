@@ -9,6 +9,11 @@ For Compose stacks, `.env` works as usual. `docker stack deploy` ignores `.env`,
 stacks Kelpie reads it and passes the variables to the deploy itself. Either way,
 `${VARIABLE}` in the compose file is filled in from `.env` and then from `secrets.env`.
 
+You can edit both files from a stack's **Variables & secrets** page, or in git directly.
+`.env` is plain text in the repository, so keep passwords and tokens in `secrets.env`. A
+variable only reaches a container when the compose file uses it, for instance
+`LOG_LEVEL: ${LOG_LEVEL}` under `environment:`.
+
 ## Encrypted variables
 
 `secrets.env` holds variables encrypted with [SOPS](https://getsops.io) and age. Kelpie

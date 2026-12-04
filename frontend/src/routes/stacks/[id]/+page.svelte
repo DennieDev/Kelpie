@@ -210,7 +210,7 @@
 				<a class="button" href="/stacks/{s.id}/edit">
 					<Icon name="edit" size={14} />{can('editor', s.id) ? 'Edit files' : 'Files'}
 				</a>
-				<a class="button" href="/stacks/{s.id}/secrets"><Icon name="secrets" size={14} />Secrets</a>
+				<a class="button" href="/stacks/{s.id}/variables"><Icon name="secrets" size={14} />Variables &amp; secrets</a>
 			{/if}
 			{#if s.removed_at && can('admin', s.id)}
 				<button onclick={remove} disabled={busy || !!active}>
