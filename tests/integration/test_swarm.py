@@ -16,15 +16,15 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from swarmer.server.app import create_app
-from swarmer.sops import Sops, generate_age_key
+from kelpie.server.app import create_app
+from kelpie.sops import Sops, generate_age_key
 from tests.conftest import SOPS_BINARY, TEST_DOCKER_HOST, client_for, make_settings
 from tests.gitrepo import Repo
 
 DOCKER_HOST = TEST_DOCKER_HOST
-AGENT_URLS = os.environ.get("SWARMER_TEST_AGENT_URLS")
-AGENT_TOKEN = os.environ.get("SWARMER_TEST_AGENT_TOKEN")
-NODE_PREFIX = os.environ.get("SWARMER_SWARM_NAME", "swarmer-swarm")
+AGENT_URLS = os.environ.get("KELPIE_TEST_AGENT_URLS")
+AGENT_TOKEN = os.environ.get("KELPIE_TEST_AGENT_TOKEN")
+NODE_PREFIX = os.environ.get("KELPIE_SWARM_NAME", "kelpie-swarm")
 PASSWORD = "integration admin password"
 FINISHED = {"succeeded", "failed", "cancelled"}
 
@@ -67,7 +67,7 @@ def compose(command: str = "sleep 3600", replicas: int = 1, extra: str = "", top
     )
 
 
-class Swarmer:
+class Kelpie:
     def __init__(self, client: httpx.AsyncClient, origin: Repo, stack: str) -> None:
         self.client = client
         self.origin = origin
@@ -185,7 +185,7 @@ def sops() -> Sops | None:
 
 
 @pytest.fixture
-async def swarmer(clean_db: str, tmp_path: Path, sops: Sops | None) -> AsyncIterator[Swarmer]:
+async def kelpie(clean_db: str, tmp_path: Path, sops: Sops | None) -> AsyncIterator[Kelpie]:
     stack = f"it{uuid.uuid4().hex[:8]}"
     settings = make_settings(
         database_url=SecretStr(clean_db),
@@ -205,23 +205,23 @@ async def swarmer(clean_db: str, tmp_path: Path, sops: Sops | None) -> AsyncIter
                 "/api/auth/login", json={"username": "admin", "password": PASSWORD}
             )
             assert response.status_code == 204, response.text
-            yield Swarmer(client, Repo(tmp_path / "origin"), stack)
+            yield Kelpie(client, Repo(tmp_path / "origin"), stack)
     finally:
         _cleanup(stack)
 
 
-async def test_deploys_and_updates_from_git(swarmer: Swarmer) -> None:
-    swarmer.write(compose(replicas=3))
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
+async def test_deploys_and_updates_from_git(kelpie: Kelpie) -> None:
+    kelpie.write(compose(replicas=3))
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
 
-    first = await swarmer.deployed()
+    first = await kelpie.deployed()
     assert first["status"] == "succeeded", first["error"]
-    svc = service(swarmer.stack)
+    svc = service(kelpie.stack)
     assert svc["Spec"]["Mode"]["Replicated"]["Replicas"] == 3
     labels = svc["Spec"]["Labels"]
-    assert labels["swarmer.stack"] == swarmer.stack
-    assert labels["swarmer.commit"] == swarmer.origin.head()
+    assert labels["kelpie.stack"] == kelpie.stack
+    assert labels["kelpie.commit"] == kelpie.origin.head()
     tasks = docker(
         "service",
         "ps",
@@ -229,74 +229,74 @@ async def test_deploys_and_updates_from_git(swarmer: Swarmer) -> None:
         "desired-state=running",
         "--format",
         "{{.Node}}",
-        f"{swarmer.stack}_app",
+        f"{kelpie.stack}_app",
     )
     assert len(set(tasks.split())) > 1, "tasks should spread over several nodes"
 
-    swarmer.write(compose(replicas=2, extra="    environment:\n      MODE: prod\n"))
-    await swarmer.push("Scale down")
-    second = await swarmer.deployed()
+    kelpie.write(compose(replicas=2, extra="    environment:\n      MODE: prod\n"))
+    await kelpie.push("Scale down")
+    second = await kelpie.deployed()
     assert second["id"] != first["id"]
     assert second["status"] == "succeeded", second["error"]
-    svc = service(swarmer.stack)
+    svc = service(kelpie.stack)
     assert svc["Spec"]["Mode"]["Replicated"]["Replicas"] == 2
     assert "MODE=prod" in svc["Spec"]["TaskTemplate"]["ContainerSpec"]["Env"]
 
-    info = await swarmer.stack_info()
-    assert info["last_good_revision"]["commit"] == swarmer.origin.head()
+    info = await kelpie.stack_info()
+    assert info["last_good_revision"]["commit"] == kelpie.origin.head()
 
 
-async def test_failed_rollout_keeps_desired_state_until_rollback(swarmer: Swarmer) -> None:
-    swarmer.write(compose())
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    good = await swarmer.deployed()
+async def test_failed_rollout_keeps_desired_state_until_rollback(kelpie: Kelpie) -> None:
+    kelpie.write(compose())
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    good = await kelpie.deployed()
     assert good["status"] == "succeeded", good["error"]
-    good_commit = swarmer.origin.head()
+    good_commit = kelpie.origin.head()
 
-    swarmer.write(compose(command="sh -c 'exit 3'"))
-    await swarmer.push("Break it")
-    bad = await swarmer.deployed()
+    kelpie.write(compose(command="sh -c 'exit 3'"))
+    await kelpie.push("Break it")
+    bad = await kelpie.deployed()
     assert bad["status"] == "failed"
     assert bad["stage"] == "converge"
 
-    info = await swarmer.stack_info()
-    assert info["latest_revision"]["commit"] == swarmer.origin.head()
+    info = await kelpie.stack_info()
+    assert info["latest_revision"]["commit"] == kelpie.origin.head()
     assert info["last_good_revision"]["commit"] == good_commit
 
-    rollback = await swarmer.deploy(info["last_good_revision"]["id"])
+    rollback = await kelpie.deploy(info["last_good_revision"]["id"])
     assert rollback["status"] == "succeeded", rollback["error"]
-    args = service(swarmer.stack)["Spec"]["TaskTemplate"]["ContainerSpec"]["Args"]
+    args = service(kelpie.stack)["Spec"]["TaskTemplate"]["ContainerSpec"]["Args"]
     assert args == ["sleep", "3600"]
 
 
-async def test_preflight_refuses_missing_external_network(swarmer: Swarmer) -> None:
-    swarmer.write(
+async def test_preflight_refuses_missing_external_network(kelpie: Kelpie) -> None:
+    kelpie.write(
         compose(
             extra="    networks: [shared]\n",
             top="networks:\n  shared:\n    external: true\n    name: does-not-exist\n",
         )
     )
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    d = await swarmer.deployed()
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    d = await kelpie.deployed()
     assert d["status"] == "failed"
     assert d["stage"] == "preflight"
     assert "does-not-exist" in d["error"]
-    assert docker("service", "ls", "--quiet", "--filter", f"name={swarmer.stack}_") == ""
+    assert docker("service", "ls", "--quiet", "--filter", f"name={kelpie.stack}_") == ""
 
 
 async def test_preflight_refuses_a_port_another_stack_publishes(
-    swarmer: Swarmer, tmp_path: Path
+    kelpie: Kelpie, tmp_path: Path
 ) -> None:
-    other = f"{swarmer.stack}x"
+    other = f"{kelpie.stack}x"
     (tmp_path / "other.yaml").write_text(compose(extra='    ports: ["28431:80"]\n'))
     docker("stack", "deploy", "--detach=true", "-c", str(tmp_path / "other.yaml"), other)
     try:
-        swarmer.write(compose(extra='    ports: ["28431:80"]\n'))
-        await swarmer.add_repository()
-        await swarmer.push("Add app")
-        d = await swarmer.deployed()
+        kelpie.write(compose(extra='    ports: ["28431:80"]\n'))
+        await kelpie.add_repository()
+        await kelpie.push("Add app")
+        d = await kelpie.deployed()
         assert d["status"] == "failed"
         assert d["stage"] == "preflight"
         assert d["error"] == f"Port 28431/tcp is already published by {other}_app."
@@ -305,10 +305,10 @@ async def test_preflight_refuses_a_port_another_stack_publishes(
 
 
 @needs_agents
-async def test_preflight_checks_bind_mounts_on_every_node(swarmer: Swarmer) -> None:
-    path = f"/srv/{swarmer.stack}"
+async def test_preflight_checks_bind_mounts_on_every_node(kelpie: Kelpie) -> None:
+    path = f"/srv/{kelpie.stack}"
     on_node("manager", "mkdir", "-p", path)
-    swarmer.write(
+    kelpie.write(
         compose(
             replicas=3,
             extra=(
@@ -316,9 +316,9 @@ async def test_preflight_checks_bind_mounts_on_every_node(swarmer: Swarmer) -> N
             ),
         )
     )
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    d = await swarmer.deployed()
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    d = await kelpie.deployed()
     assert d["status"] == "failed"
     assert d["stage"] == "preflight"
     assert "worker1" in d["error"]
@@ -327,72 +327,70 @@ async def test_preflight_checks_bind_mounts_on_every_node(swarmer: Swarmer) -> N
 
     for node in ("worker1", "worker2"):
         on_node(node, "mkdir", "-p", path)
-    retry = await swarmer.deploy()
+    retry = await kelpie.deploy()
     assert retry["status"] == "succeeded", retry["error"]
 
 
-async def test_manual_changes_show_up_as_drift(swarmer: Swarmer) -> None:
-    swarmer.write(compose())
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    assert (await swarmer.deployed())["status"] == "succeeded"
-    assert (await swarmer.stack_info())["drift"] == []
+async def test_manual_changes_show_up_as_drift(kelpie: Kelpie) -> None:
+    kelpie.write(compose())
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    assert (await kelpie.deployed())["status"] == "succeeded"
+    assert (await kelpie.stack_info())["drift"] == []
 
-    docker("service", "scale", "--detach", f"{swarmer.stack}_app=2")
-    drifted = await swarmer.until(lambda s: bool(s["drift"]))
+    docker("service", "scale", "--detach", f"{kelpie.stack}_app=2")
+    drifted = await kelpie.until(lambda s: bool(s["drift"]))
     assert any("app" in line for line in drifted["drift"])
 
-    assert (await swarmer.deploy())["status"] == "succeeded"
-    await swarmer.until(lambda s: s["drift"] == [])
-    assert service(swarmer.stack)["Spec"]["Mode"]["Replicated"]["Replicas"] == 1
+    assert (await kelpie.deploy())["status"] == "succeeded"
+    await kelpie.until(lambda s: s["drift"] == [])
+    assert service(kelpie.stack)["Spec"]["Mode"]["Replicated"]["Replicas"] == 1
 
 
 @pytest.mark.sops
-async def test_secrets_are_rotated_with_a_rolling_update(
-    swarmer: Swarmer, sops: Sops | None
-) -> None:
+async def test_secrets_are_rotated_with_a_rolling_update(kelpie: Kelpie, sops: Sops | None) -> None:
     assert sops is not None
     recipients = [str(sops.recipient)]
     secret_compose = compose(
         extra="    secrets: [token]\n",
         top="secrets:\n  token:\n    environment: TOKEN\n",
     )
-    swarmer.write(secret_compose)
-    swarmer.write((await sops.encrypt({"TOKEN": "one"}, recipients)).decode(), "secrets.env")
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    assert (await swarmer.deployed())["status"] == "succeeded"
+    kelpie.write(secret_compose)
+    kelpie.write((await sops.encrypt({"TOKEN": "one"}, recipients)).decode(), "secrets.env")
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    assert (await kelpie.deployed())["status"] == "succeeded"
     [first] = docker(
-        "secret", "ls", "--format", "{{.Name}}", "--filter", f"name={swarmer.stack}_token_"
+        "secret", "ls", "--format", "{{.Name}}", "--filter", f"name={kelpie.stack}_token_"
     ).split()
 
-    swarmer.write((await sops.encrypt({"TOKEN": "two"}, recipients)).decode(), "secrets.env")
-    await swarmer.push("Rotate")
-    d = await swarmer.deployed()
+    kelpie.write((await sops.encrypt({"TOKEN": "two"}, recipients)).decode(), "secrets.env")
+    await kelpie.push("Rotate")
+    d = await kelpie.deployed()
     assert d["status"] == "succeeded", d["error"]
     [second] = docker(
-        "secret", "ls", "--format", "{{.Name}}", "--filter", f"name={swarmer.stack}_token_"
+        "secret", "ls", "--format", "{{.Name}}", "--filter", f"name={kelpie.stack}_token_"
     ).split()
     assert second != first
-    mounted = service(swarmer.stack)["Spec"]["TaskTemplate"]["ContainerSpec"]["Secrets"]
+    mounted = service(kelpie.stack)["Spec"]["TaskTemplate"]["ContainerSpec"]["Secrets"]
     assert [s["SecretName"] for s in mounted] == [second]
 
 
-async def test_compose_stack_runs_on_the_host(swarmer: Swarmer) -> None:
-    swarmer.write("type: compose\n", "swarmer.yaml")
-    swarmer.write("services:\n  app:\n    image: busybox:1.37\n    command: sleep 3600\n")
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    d = await swarmer.deployed()
+async def test_compose_stack_runs_on_the_host(kelpie: Kelpie) -> None:
+    kelpie.write("type: compose\n", "kelpie.yaml")
+    kelpie.write("services:\n  app:\n    image: busybox:1.37\n    command: sleep 3600\n")
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    d = await kelpie.deployed()
     assert d["status"] == "succeeded", d["error"]
     running = docker(
         "ps",
         "--format",
         "{{.Names}}",
         "--filter",
-        f"label=com.docker.compose.project={swarmer.stack}",
+        f"label=com.docker.compose.project={kelpie.stack}",
     )
-    assert running.split() == [f"{swarmer.stack}-app-1"]
+    assert running.split() == [f"{kelpie.stack}-app-1"]
 
 
 LEGACY = """services:
@@ -429,9 +427,9 @@ volumes:
 
 
 async def test_adopted_stack_deploys_without_restarting_tasks(
-    swarmer: Swarmer, tmp_path: Path
+    kelpie: Kelpie, tmp_path: Path
 ) -> None:
-    legacy = f"{swarmer.stack}legacy"
+    legacy = f"{kelpie.stack}legacy"
     (tmp_path / "legacy.yaml").write_text(LEGACY)
     docker("stack", "deploy", "--detach=false", "-c", str(tmp_path / "legacy.yaml"), legacy)
     try:
@@ -440,10 +438,10 @@ async def test_adopted_stack_deploys_without_restarting_tasks(
         )
         assert len(before) == 5
 
-        swarmer.write(compose())
-        await swarmer.add_repository(mode="manual")
-        await swarmer.push("Add app")
-        found = (await swarmer.client.get("/api/unmanaged")).json()
+        kelpie.write(compose())
+        await kelpie.add_repository(mode="manual")
+        await kelpie.push("Add app")
+        found = (await kelpie.client.get("/api/unmanaged")).json()
         assert {
             "name": legacy,
             "type": "swarm",
@@ -452,17 +450,17 @@ async def test_adopted_stack_deploys_without_restarting_tasks(
             "name_taken": False,
         } in found
 
-        generated = (await swarmer.client.get(f"/api/unmanaged/swarm/{legacy}")).json()
-        response = await swarmer.client.post(
+        generated = (await kelpie.client.get(f"/api/unmanaged/swarm/{legacy}")).json()
+        response = await kelpie.client.post(
             f"/api/unmanaged/swarm/{legacy}/adopt",
-            json={"repository_id": swarmer.repo_id, "compose": generated["compose"]},
+            json={"repository_id": kelpie.repo_id, "compose": generated["compose"]},
         )
         assert response.status_code == 200, response.text
 
-        adopted = Swarmer(swarmer.client, swarmer.origin, legacy)
+        adopted = Kelpie(kelpie.client, kelpie.origin, legacy)
         d = await adopted.deploy()
         assert d["status"] == "succeeded", d["error"]
-        assert service(legacy, "api")["Spec"]["Labels"]["swarmer.stack"] == legacy
+        assert service(legacy, "api")["Spec"]["Labels"]["kelpie.stack"] == legacy
         after = set(
             docker("stack", "ps", "--quiet", "--filter", "desired-state=running", legacy).split()
         )
@@ -472,25 +470,25 @@ async def test_adopted_stack_deploys_without_restarting_tasks(
 
 
 @needs_agents
-async def test_stack_page_shows_containers_with_logs(swarmer: Swarmer) -> None:
-    swarmer.write(compose(command="sh -c 'echo hello from the app; sleep 3600'", replicas=2))
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    assert (await swarmer.deployed())["status"] == "succeeded"
+async def test_stack_page_shows_containers_with_logs(kelpie: Kelpie) -> None:
+    kelpie.write(compose(command="sh -c 'echo hello from the app; sleep 3600'", replicas=2))
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    assert (await kelpie.deployed())["status"] == "succeeded"
 
-    info = await swarmer.stack_info()
-    data = (await swarmer.client.get(f"/api/stacks/{info['id']}/containers")).json()
+    info = await kelpie.stack_info()
+    data = (await kelpie.client.get(f"/api/stacks/{info['id']}/containers")).json()
     [app] = data["services"]
     running = [c for c in app["containers"] if c["state"] == "running"]
     assert len(running) == 2
-    assert {c["name"] for c in running} == {f"{swarmer.stack}_app.1", f"{swarmer.stack}_app.2"}
+    assert {c["name"] for c in running} == {f"{kelpie.stack}_app.1", f"{kelpie.stack}_app.2"}
 
     for c in running:
-        logs = await swarmer.client.get(f"/api/stacks/{info['id']}/containers/{c['ref']}/logs")
+        logs = await kelpie.client.get(f"/api/stacks/{info['id']}/containers/{c['ref']}/logs")
         assert logs.status_code == 200, logs.text
         assert any("hello from the app" in line for line in logs.json()["lines"])
     detail = (
-        await swarmer.client.get(f"/api/stacks/{info['id']}/containers/{running[0]['ref']}")
+        await kelpie.client.get(f"/api/stacks/{info['id']}/containers/{running[0]['ref']}")
     ).json()
     assert detail["service"] == "app"
     assert detail["node"] in {"manager", "worker1", "worker2"}

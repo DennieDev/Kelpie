@@ -37,7 +37,7 @@
 	const kinds: Record<NotificationChannel['kind'], { label: string; placeholder: string }> = {
 		slack: { label: 'Slack', placeholder: 'https://hooks.slack.com/services/…' },
 		discord: { label: 'Discord', placeholder: 'https://discord.com/api/webhooks/…' },
-		webhook: { label: 'Webhook', placeholder: 'https://example.com/hooks/swarmer' },
+		webhook: { label: 'Webhook', placeholder: 'https://example.com/hooks/kelpie' },
 		email: { label: 'Email', placeholder: '' }
 	};
 
@@ -152,7 +152,7 @@
 	<div>
 		<h1>Notifications</h1>
 		<p class="muted">
-			Send events to Slack, Discord, a webhook, or email (set the <code>SWARMER_SMTP_*</code>
+			Send events to Slack, Discord, a webhook, or email (set the <code>KELPIE_SMTP_*</code>
 			variables first). Events about a stack can be limited to one stack; node, disk, and endpoint
 			events are cluster-wide.
 		</p>
@@ -259,7 +259,7 @@
 			<p class="muted small">
 				Webhooks get a JSON body with <code>event</code>, <code>title</code>, <code>text</code>,
 				<code>stack</code>, <code>link</code>, and <code>data</code>. With a signing secret, the
-				<code>X-Swarmer-Signature</code> header carries <code>sha256=</code> and the HMAC of the body.
+				<code>X-Kelpie-Signature</code> header carries <code>sha256=</code> and the HMAC of the body.
 			</p>
 		{/if}
 

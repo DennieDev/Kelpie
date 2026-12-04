@@ -1,10 +1,10 @@
-# Swarmer on Docker Swarm, behind Traefik.
+# Kelpie on Docker Swarm, behind Traefik.
 #
 # Create the Swarm secrets and the data directories, set your host name below, then deploy:
 #
-#   SWARMER_IMAGE=ghcr.io/denniedev/swarmer:0.1.0 docker stack deploy -c docker-compose.yml swarmer
+#   KELPIE_IMAGE=ghcr.io/denniedev/kelpie:0.1.0 docker stack deploy -c docker-compose.yml kelpie
 #
-# See https://swarmer.dennie.io/install/ for the secrets. Traefik needs the swarm provider (v3) and
+# See https://kelpie.run/install/ for the secrets. Traefik needs the swarm provider (v3) and
 # an attachable overlay network named traefik:
 #
 #   docker network create -d overlay --attachable traefik
@@ -12,21 +12,21 @@
 services:
 
   server:
-    image: ${SWARMER_IMAGE:-ghcr.io/denniedev/swarmer:latest}
+    image: ${KELPIE_IMAGE:-ghcr.io/denniedev/kelpie:latest}
     command: server
     environment:
-      SWARMER_PUBLIC_URL: https://swarmer.example.com
+      KELPIE_PUBLIC_URL: https://kelpie.example.com
       # Subnet of the traefik network: docker network inspect traefik -f '{{(index .IPAM.Config 0).Subnet}}'
       # Behind Cloudflare or another CDN, add its ranges too (comma-separated).
-      SWARMER_TRUSTED_PROXIES: 10.0.0.0/8
-      SWARMER_AGENT_DNS: tasks.agent
-      SWARMER_COMMIT_NAME: Swarmer
-      SWARMER_COMMIT_EMAIL: swarmer@example.com
+      KELPIE_TRUSTED_PROXIES: 10.0.0.0/8
+      KELPIE_AGENT_DNS: tasks.agent
+      KELPIE_COMMIT_NAME: Kelpie
+      KELPIE_COMMIT_EMAIL: kelpie@example.com
     secrets:
-      - swarmer_database_url
-      - swarmer_secret_key
-      - swarmer_age_key
-      - swarmer_agent_token
+      - kelpie_database_url
+      - kelpie_secret_key
+      - kelpie_age_key
+      - kelpie_agent_token
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz')"]
       interval: 15s
@@ -38,8 +38,8 @@ services:
         constraints: [node.role == manager]
       update_config:
         # The old server keeps running until the new one is healthy, so a deploy of this
-        # stack started from Swarmer itself completes. See
-        # https://swarmer.dennie.io/operations/self-managed/
+        # stack started from Kelpie itself completes. See
+        # https://kelpie.run/operations/self-managed/
         order: start-first
       labels:
         - traefik.enable=true
@@ -47,23 +47,23 @@ services:
         # Through Swarm's virtual IP, which only includes healthy tasks. Otherwise Traefik sends
         # requests to the new server before it is ready, and upgrades answer 502 for a while.
         - traefik.swarm.lbswarm=true
-        - traefik.http.routers.swarmer.rule=Host(`swarmer.example.com`)
-        - traefik.http.routers.swarmer.entrypoints=websecure
-        - traefik.http.routers.swarmer.tls=true
-        - traefik.http.services.swarmer.loadbalancer.server.port=8000
+        - traefik.http.routers.kelpie.rule=Host(`kelpie.example.com`)
+        - traefik.http.routers.kelpie.entrypoints=websecure
+        - traefik.http.routers.kelpie.tls=true
+        - traefik.http.services.kelpie.loadbalancer.server.port=8000
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /data/swarmer/data:/var/lib/swarmer
+      - /data/kelpie/data:/var/lib/kelpie
     networks:
       - default
       - agents
       - traefik
 
   agent:
-    image: ${SWARMER_IMAGE:-ghcr.io/denniedev/swarmer:latest}
+    image: ${KELPIE_IMAGE:-ghcr.io/denniedev/kelpie:latest}
     command: agent
     secrets:
-      - swarmer_agent_token
+      - kelpie_agent_token
     deploy:
       mode: global
     volumes:
@@ -75,17 +75,17 @@ services:
   postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: swarmer
-      POSTGRES_DB: swarmer
-      POSTGRES_PASSWORD_FILE: /run/secrets/swarmer_postgres_password
+      POSTGRES_USER: kelpie
+      POSTGRES_DB: kelpie
+      POSTGRES_PASSWORD_FILE: /run/secrets/kelpie_postgres_password
     secrets:
-      - swarmer_postgres_password
+      - kelpie_postgres_password
     deploy:
       placement:
         # With more than one manager, pin the database to one node with a label instead.
         constraints: [node.role == manager]
     volumes:
-      - /data/swarmer/postgres:/var/lib/postgresql
+      - /data/kelpie/postgres:/var/lib/postgresql
     networks:
       - default
 
@@ -100,13 +100,13 @@ networks:
     external: true
 
 secrets:
-  swarmer_database_url:
+  kelpie_database_url:
     external: true
-  swarmer_secret_key:
+  kelpie_secret_key:
     external: true
-  swarmer_age_key:
+  kelpie_age_key:
     external: true
-  swarmer_agent_token:
+  kelpie_agent_token:
     external: true
-  swarmer_postgres_password:
+  kelpie_postgres_password:
     external: true

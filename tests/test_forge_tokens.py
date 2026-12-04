@@ -8,12 +8,12 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from swarmer import forge_tokens, forges
-from swarmer.crypto import Cipher
-from swarmer.forges import Forge, ForgeError
-from swarmer.models import Repository
-from swarmer.notifications import Event
-from swarmer.server.app import create_app
+from kelpie import forge_tokens, forges
+from kelpie.crypto import Cipher
+from kelpie.forges import Forge, ForgeError
+from kelpie.models import Repository
+from kelpie.notifications import Event
+from kelpie.server.app import create_app
 from tests.conftest import TEST_SECRET_KEY, client_for, make_settings
 
 REPO = "git@github.com:acme/infra.git"

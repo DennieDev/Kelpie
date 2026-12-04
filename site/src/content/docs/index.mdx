@@ -4,7 +4,7 @@ description: Git-driven management UI for Docker Swarm stacks and Docker Compose
 template: splash
 editUrl: false
 hero:
-  title: Swarmer
+  title: Kelpie
   tagline: Deploy Docker Swarm and Compose stacks from git, see exactly what is running and why something isn't, and have changes made in the UI land back in git as commits.
   image:
     dark: ../../assets/logo-dark.svg
@@ -17,7 +17,7 @@ hero:
       link: /introduction/
       variant: minimal
     - text: GitHub
-      link: https://github.com/DennieDev/swarmer
+      link: https://github.com/DennieDev/kelpie
       icon: external
       variant: minimal
 ---
@@ -26,7 +26,7 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 import ScreenshotGallery from '../../components/ScreenshotGallery.astro';
 
 :::caution[Early days]
-Swarmer is pre-1.0. Releases before 1.0 can still change how things work; read the release notes
+Kelpie is pre-1.0. Releases before 1.0 can still change how things work; read the release notes
 before upgrading.
 :::
 
@@ -35,14 +35,14 @@ before upgrading.
 <CardGrid>
 	<Card title="Git is the source of truth" icon="seti:git">
 		Every stack is a folder in a git repository. A push creates a revision; edits in the UI are
-		commits, straight to the branch or as a pull request. Nothing lives only in Swarmer.
+		commits, straight to the branch or as a pull request. Nothing lives only in Kelpie.
 	</Card>
 	<Card title="Deploys that don't lie" icon="rocket">
 		A failed deploy is marked failed, with every error and task state shown. It never reverts
 		what's in git. Rolling back is a deploy of an older revision that you ask for.
 	</Card>
 	<Card title="Checks before anything changes" icon="approve-check">
-		Before each deploy Swarmer validates the compose file, checks that images exist, that bind
+		Before each deploy Kelpie validates the compose file, checks that images exist, that bind
 		mounts are present on every eligible node, that external networks and secrets exist, and that
 		ports are free.
 	</Card>
@@ -51,7 +51,7 @@ before upgrading.
 		after a hash of their content, so rotating one is an ordinary rolling update.
 	</Card>
 	<Card title="Image updates through git" icon="seti:docker">
-		An `x-updates` block on a service has Swarmer look for newer tags or digests and commit them,
+		An `x-updates` block on a service has Kelpie look for newer tags or digests and commit them,
 		open a pull request, or just tell you.
 	</Card>
 	<Card title="Logs and terminals on every node" icon="seti:shell">
@@ -80,7 +80,7 @@ before upgrading.
 
 ## Also included
 
-- Swarm stacks and Compose projects, on Swarmer's own cluster or on other Docker hosts and Swarm
+- Swarm stacks and Compose projects, on Kelpie's own cluster or on other Docker hosts and Swarm
   clusters. Remote endpoints connect through an agent that dials out, so they need no open ports.
 - Deploy modes per stack: deploy on every change, wait for approval, or only when asked.
 - OpenID Connect login, group-based roles per stack, API tokens, and an audit log.
@@ -90,7 +90,7 @@ before upgrading.
 
 ## Running it
 
-Swarmer is one image, `ghcr.io/denniedev/swarmer`, that runs as the server on a Swarm manager and
+Kelpie is one image, `ghcr.io/denniedev/kelpie`, that runs as the server on a Swarm manager and
 as an agent on every node, next to Postgres. See [Installing](/install/).
 
-Swarmer is free software under the [AGPL-3.0](https://github.com/DennieDev/swarmer/blob/main/LICENSE).
+Kelpie is free software under the [AGPL-3.0](https://github.com/DennieDev/kelpie/blob/main/LICENSE).

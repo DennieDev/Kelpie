@@ -6,24 +6,24 @@ description: Plain variables in .env, encrypted ones in secrets.env, and Swarm s
 ## Variables
 
 For Compose stacks, `.env` works as usual. `docker stack deploy` ignores `.env`, so for Swarm
-stacks Swarmer reads it and passes the variables to the deploy itself. Either way,
+stacks Kelpie reads it and passes the variables to the deploy itself. Either way,
 `${VARIABLE}` in the compose file is filled in from `.env` and then from `secrets.env`.
 
 ## Encrypted variables
 
-`secrets.env` holds variables encrypted with [SOPS](https://getsops.io) and age. Swarmer
-decrypts it with its own age key (`SWARMER_AGE_KEY`). Contributors only need the public key,
+`secrets.env` holds variables encrypted with [SOPS](https://getsops.io) and age. Kelpie
+decrypts it with its own age key (`KELPIE_AGE_KEY`). Contributors only need the public key,
 listed in `.sops.yaml` at the root of the repository, next to their own:
 
 ```yaml title=".sops.yaml"
 creation_rules:
   - path_regex: secrets\.env$
     age: >-
-      age1swarmer...,
+      age1kelpie...,
       age1yourownkey...
 ```
 
-`swarmer generate-age-key` prints both halves of a new key; the public key is the `age1...`
+`kelpie generate-age-key` prints both halves of a new key; the public key is the `age1...`
 value in its first line.
 
 Encrypt with:
@@ -52,7 +52,7 @@ secrets:
     environment: DB_PASSWORD
 ```
 
-Swarmer creates a Swarm secret called `<stack>_db_password_<hash>`, where the hash comes from the
+Kelpie creates a Swarm secret called `<stack>_db_password_<hash>`, where the hash comes from the
 value. Changing the value creates a new secret and rolls the service over to it. Secrets that
 earlier deploys of the stack created and nothing uses any more are removed.
 

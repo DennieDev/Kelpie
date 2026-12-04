@@ -2,7 +2,7 @@
 import copy
 from typing import Any
 
-from swarmer.deploy.drift import compare, snapshot
+from kelpie.deploy.drift import compare, snapshot
 
 
 def service(name: str, replicas: int = 2, image: str = "nginx:1.27@sha256:aaa") -> dict[str, Any]:

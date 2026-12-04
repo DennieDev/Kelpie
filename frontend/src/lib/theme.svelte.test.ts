@@ -8,12 +8,12 @@ it('sets and remembers an explicit theme', () => {
 	setTheme('dark');
 	expect(theme.current).toBe('dark');
 	expect(document.documentElement.dataset.theme).toBe('dark');
-	expect(localStorage.getItem('swarmer-theme')).toBe('dark');
+	expect(localStorage.getItem('kelpie-theme')).toBe('dark');
 });
 
 it('goes back to following the system', () => {
 	setTheme('light');
 	setTheme('system');
 	expect(document.documentElement.dataset.theme).toBeUndefined();
-	expect(localStorage.getItem('swarmer-theme')).toBeNull();
+	expect(localStorage.getItem('kelpie-theme')).toBeNull();
 });

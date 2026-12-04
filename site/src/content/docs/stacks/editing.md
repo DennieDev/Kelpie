@@ -1,20 +1,20 @@
 ---
-title: Editing in Swarmer
+title: Editing in Kelpie
 description: How edits made in the UI become git commits or pull requests.
 ---
 
-Every change made in Swarmer is a git commit. There is no state that exists only in Swarmer, so
+Every change made in Kelpie is a git commit. There is no state that exists only in Kelpie, so
 the repository always describes what should run.
 
 ## Saving
 
 The editor always works against a base: the commit you started editing from. When you save,
-Swarmer fetches first.
+Kelpie fetches first.
 
 - If the stack folder changed since your base, the save is refused and you see a 3-way diff: the
-  base, the branch as it is now, and your edit. Resolve it in the editor and save again. Swarmer
+  base, the branch as it is now, and your edit. Resolve it in the editor and save again. Kelpie
   never picks a winner silently.
-- If only other folders changed, Swarmer rebases your commit onto the branch and pushes it.
+- If only other folders changed, Kelpie rebases your commit onto the branch and pushes it.
 
 ## Commit or pull request
 
@@ -30,8 +30,8 @@ like any other change.
 ## Authorship
 
 The author of each commit is the logged-in user, with the name and email from their account or
-OpenID Connect provider. The committer is Swarmer's own identity, `SWARMER_COMMIT_NAME` and
-`SWARMER_COMMIT_EMAIL`.
+OpenID Connect provider. The committer is Kelpie's own identity, `KELPIE_COMMIT_NAME` and
+`KELPIE_COMMIT_EMAIL`.
 
 ## Who can edit
 

@@ -5,23 +5,23 @@ description: Local login, OpenID Connect, group-based roles, and the audit log.
 
 ## Logging in
 
-The first admin logs in with a password, created with `SWARMER_INITIAL_ADMIN_PASSWORD` or
-`swarmer create-admin`. Admins add more people who log in with a password under Access → Users;
+The first admin logs in with a password, created with `KELPIE_INITIAL_ADMIN_PASSWORD` or
+`kelpie create-admin`. Admins add more people who log in with a password under Access → Users;
 a new user has no role, so they see nothing until one is given under Roles. Admins reset local
-users' passwords on the same page, or with `swarmer set-password <username>`.
+users' passwords on the same page, or with `kelpie set-password <username>`.
 
-Sessions end after `SWARMER_SESSION_IDLE_TIMEOUT` (8 hours) without requests, and after
-`SWARMER_SESSION_MAX_AGE` (7 days) regardless.
+Sessions end after `KELPIE_SESSION_IDLE_TIMEOUT` (8 hours) without requests, and after
+`KELPIE_SESSION_MAX_AGE` (7 days) regardless.
 
 ## OpenID Connect
 
 Add a provider under Access → Login providers. The page shows the redirect URI to register with
-the provider. Behind a proxy, set `SWARMER_PUBLIC_URL` (for example
-`https://swarmer.example.com`) so the redirect URI uses the external address.
+the provider. Behind a proxy, set `KELPIE_PUBLIC_URL` (for example
+`https://kelpie.example.com`) so the redirect URI uses the external address.
 
 ## Roles
 
-Users from a provider start without roles. Map values of the provider's groups claim to Swarmer
+Users from a provider start without roles. Map values of the provider's groups claim to Kelpie
 groups, then give the groups a role, either on everything or on single stacks:
 
 | Role | Can |
@@ -33,7 +33,7 @@ groups, then give the groups a role, either on everything or on single stacks:
 
 Roles are checked on every request, including WebSocket connections for logs and terminals.
 
-Set `SWARMER_SEPARATE_APPROVER=true` to stop people from approving their own changes on stacks in
+Set `KELPIE_SEPARATE_APPROVER=true` to stop people from approving their own changes on stacks in
 `approve` mode. See [Approvals](/stacks/deploys/#approvals).
 
 ## API tokens
@@ -43,9 +43,9 @@ Scripts authenticate with API tokens. See [API](/reference/api/).
 ## Audit log
 
 Logins, changes, secret reveals, terminal sessions, and refused attempts end up in the audit
-log, with the client's IP address. Behind a proxy, set `SWARMER_TRUSTED_PROXIES` so that address
+log, with the client's IP address. Behind a proxy, set `KELPIE_TRUSTED_PROXIES` so that address
 comes from `X-Forwarded-For`.
 
-Audit entries are kept for a year (`SWARMER_AUDIT_RETENTION`, `0d` keeps everything).
+Audit entries are kept for a year (`KELPIE_AUDIT_RETENTION`, `0d` keeps everything).
 Finished deployments and unused revisions are deleted after 90 days, keeping at least the
-newest 20 per stack (`SWARMER_DEPLOYMENT_RETENTION`, `SWARMER_KEEP_DEPLOYMENTS`).
+newest 20 per stack (`KELPIE_DEPLOYMENT_RETENTION`, `KELPIE_KEEP_DEPLOYMENTS`).

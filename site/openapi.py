@@ -10,14 +10,14 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from swarmer.server.app import create_app
+from kelpie.server.app import create_app
 
 DESCRIPTION = """\
-The API the Swarmer UI uses. Scripts authenticate with an API token, sent as a bearer token:
+The API the Kelpie UI uses. Scripts authenticate with an API token, sent as a bearer token:
 
 ```sh
 curl -H "Authorization: Bearer sw_..." \\
-  https://swarmer.example.com/api/stacks
+  https://kelpie.example.com/api/stacks
 ```
 
 Create tokens under Account, API tokens. A token acts as the user who created it, limited to the
@@ -51,7 +51,7 @@ def main() -> None:
     spec = create_app().openapi()
     short_operation_ids(spec)
     spec["info"]["description"] = DESCRIPTION
-    spec["servers"] = [{"url": "https://swarmer.example.com"}]
+    spec["servers"] = [{"url": "https://kelpie.example.com"}]
     out = Path(__file__).parent / "openapi.json"
     out.write_text(json.dumps(spec, indent=2) + "\n")
 

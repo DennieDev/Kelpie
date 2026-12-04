@@ -117,7 +117,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>Swarmer</title>
+	<title>Kelpie</title>
 </svelte:head>
 
 {#if isLogin}
@@ -128,11 +128,11 @@
 			<button class="menu" aria-label="Menu" onclick={() => (menuOpen = !menuOpen)}>
 				<Icon name="menu" size={18} />
 			</button>
-			<a class="brand" href="/" aria-label="Swarmer"><Logo size={20} name /></a>
+			<a class="brand" href="/" aria-label="Kelpie"><Logo size={20} name /></a>
 		</header>
 
 		<aside class:open={menuOpen}>
-			<a class="brand" href="/" aria-label="Swarmer"><Logo size={22} name /></a>
+			<a class="brand" href="/" aria-label="Kelpie"><Logo size={22} name /></a>
 			<nav>
 				{#each visibleGroups as group (group.title)}
 					{#if group.title}<div class="group">{group.title}</div>{/if}

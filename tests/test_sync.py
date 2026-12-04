@@ -8,8 +8,8 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from swarmer.crypto import Cipher
-from swarmer.models import (
+from kelpie.crypto import Cipher
+from kelpie.models import (
     Deployment,
     DeploymentStatus,
     DeployMode,
@@ -19,8 +19,8 @@ from swarmer.models import (
     Stack,
     StackType,
 )
-from swarmer.sops import age_recipient, generate_age_key
-from swarmer.stacks.sync import Syncer
+from kelpie.sops import age_recipient, generate_age_key
+from kelpie.stacks.sync import Syncer
 from tests.conftest import TEST_SECRET_KEY, make_settings
 from tests.gitrepo import COMPOSE, Repo
 
@@ -83,7 +83,7 @@ async def env(clean_db: str, tmp_path: Path) -> AsyncIterator[Env]:
     origin = Repo(tmp_path / "origin")
     origin.write("stacks/web/compose.yaml", COMPOSE)
     origin.write("stacks/api/compose.yaml", COMPOSE)
-    origin.write("stacks/api/swarmer.yaml", "deploy: auto\ntype: compose\n")
+    origin.write("stacks/api/kelpie.yaml", "deploy: auto\ntype: compose\n")
     origin.write("stacks/notes/README.md", "not a stack")
     origin.write("README.md", "infra")
     origin.commit("Initial stacks")
@@ -154,7 +154,7 @@ async def test_newer_revision_supersedes_waiting_deployment(env: Env) -> None:
 
 
 async def test_manual_mode_queues_nothing(env: Env) -> None:
-    env.origin.write("stacks/api/swarmer.yaml", "deploy: manual\n")
+    env.origin.write("stacks/api/kelpie.yaml", "deploy: manual\n")
     env.origin.commit("Manual api")
     await env.add_repository(default_deploy_mode=DeployMode.MANUAL)
     result = await env.syncer.sync(env.repo_id)
@@ -165,7 +165,7 @@ async def test_manual_mode_queues_nothing(env: Env) -> None:
 async def test_invalid_settings_block_new_revisions(env: Env) -> None:
     await env.add_repository()
     await env.syncer.sync(env.repo_id)
-    env.origin.write("stacks/web/swarmer.yaml", "deploy: sometimes\n")
+    env.origin.write("stacks/web/kelpie.yaml", "deploy: sometimes\n")
     env.origin.write("stacks/web/compose.yaml", COMPOSE.replace("alpine", "1.29"))
     env.origin.commit("Typo")
 
@@ -198,9 +198,9 @@ async def test_type_defaults_to_what_the_endpoint_runs(env: Env) -> None:
     await add_endpoint(env, "host", swarm=False)
     await add_endpoint(env, "cluster", swarm=True)
     env.origin.write("stacks/blog/compose.yaml", COMPOSE)
-    env.origin.write("stacks/blog/swarmer.yaml", "endpoint: host\n")
+    env.origin.write("stacks/blog/kelpie.yaml", "endpoint: host\n")
     env.origin.write("stacks/shop/compose.yaml", COMPOSE)
-    env.origin.write("stacks/shop/swarmer.yaml", "endpoint: cluster\n")
+    env.origin.write("stacks/shop/kelpie.yaml", "endpoint: cluster\n")
     env.origin.commit("Remote stacks")
     await env.add_repository()
     await env.syncer.sync(env.repo_id)
@@ -214,7 +214,7 @@ async def test_type_defaults_to_what_the_endpoint_runs(env: Env) -> None:
 async def test_deployed_stack_keeps_its_type(env: Env) -> None:
     await add_endpoint(env, "host", swarm=False)
     env.origin.write("stacks/blog/compose.yaml", COMPOSE)
-    env.origin.write("stacks/blog/swarmer.yaml", "endpoint: host\n")
+    env.origin.write("stacks/blog/kelpie.yaml", "endpoint: host\n")
     env.origin.commit("Remote stack")
     await env.add_repository()
     await env.syncer.sync(env.repo_id)
@@ -267,7 +267,7 @@ async def test_empty_repository_gets_a_first_commit(env: Env, tmp_path: Path) ->
         "stacks/.gitkeep",
     ]
     assert age_recipient(age_key) in env.origin.show(".sops.yaml", "main")
-    assert env.origin.log("%an <%ae>", "main") == "Swarmer <swarmer@localhost>"
+    assert env.origin.log("%an <%ae>", "main") == "Kelpie <kelpie@localhost>"
     assert (await env.repository()).last_error is None
 
     again = await env.syncer.sync(env.repo_id)

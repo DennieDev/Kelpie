@@ -12,18 +12,18 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import select
 
-from swarmer.agents.pool import AgentError
-from swarmer.metrics import HISTORY, Metrics
-from swarmer.models import DiskAlert
-from swarmer.notifications import Notifier
-from swarmer.server.app import create_app
+from kelpie.agents.pool import AgentError
+from kelpie.metrics import HISTORY, Metrics
+from kelpie.models import DiskAlert
+from kelpie.notifications import Notifier
+from kelpie.server.app import create_app
 from tests.conftest import client_for, make_settings
 from tests.fakes import FakeAgents
 
 pytestmark = pytest.mark.postgres
 
 PASSWORD = "correct horse battery"
-HOOK = "https://hooks.example.com/swarmer"
+HOOK = "https://hooks.example.com/kelpie"
 GIB = 1024**3
 
 

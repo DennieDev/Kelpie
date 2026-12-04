@@ -16,27 +16,27 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from swarmer.auth.access import Access
-from swarmer.config import Settings
-from swarmer.crypto import generate_key
-from swarmer.migrate import upgrade
-from swarmer.models import Role, User
-from swarmer.server.app import create_app
-from swarmer.server.deps import current_access, current_user
+from kelpie.auth.access import Access
+from kelpie.config import Settings
+from kelpie.crypto import generate_key
+from kelpie.migrate import upgrade
+from kelpie.models import Role, User
+from kelpie.server.app import create_app
+from kelpie.server.deps import current_access, current_user
 from tests.fakes import FakeReader
 
-TEST_DATABASE_URL = os.environ.get("SWARMER_TEST_DATABASE_URL")
-SOPS_BINARY = os.environ.get("SWARMER_TEST_SOPS") or shutil.which("sops")
-TEST_DOCKER_HOST = os.environ.get("SWARMER_TEST_DOCKER_HOST")
+TEST_DATABASE_URL = os.environ.get("KELPIE_TEST_DATABASE_URL")
+SOPS_BINARY = os.environ.get("KELPIE_TEST_SOPS") or shutil.which("sops")
+TEST_DOCKER_HOST = os.environ.get("KELPIE_TEST_DOCKER_HOST")
 
 # Nothing listens on port 1, so connections fail immediately.
-UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://swarmer:swarmer@127.0.0.1:1/swarmer"
+UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://kelpie:kelpie@127.0.0.1:1/kelpie"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    no_db = pytest.mark.skip(reason="SWARMER_TEST_DATABASE_URL is not set")
-    no_sops = pytest.mark.skip(reason="sops is not installed (or set SWARMER_TEST_SOPS)")
-    no_swarm = pytest.mark.skip(reason="SWARMER_TEST_DOCKER_HOST is not set")
+    no_db = pytest.mark.skip(reason="KELPIE_TEST_DATABASE_URL is not set")
+    no_sops = pytest.mark.skip(reason="sops is not installed (or set KELPIE_TEST_SOPS)")
+    no_swarm = pytest.mark.skip(reason="KELPIE_TEST_DOCKER_HOST is not set")
     for item in items:
         if "postgres" in item.keywords and not TEST_DATABASE_URL:
             item.add_marker(no_db)
@@ -47,7 +47,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 TEST_SECRET_KEY = generate_key()
-TEST_DATA_ROOT = Path(tempfile.mkdtemp(prefix="swarmer-tests-"))
+TEST_DATA_ROOT = Path(tempfile.mkdtemp(prefix="kelpie-tests-"))
 atexit.register(shutil.rmtree, TEST_DATA_ROOT, True)
 
 

@@ -4,8 +4,8 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from swarmer.cli import main
-from swarmer.config import Settings, get_settings
+from kelpie.cli import main
+from kelpie.config import Settings, get_settings
 
 
 @pytest.mark.parametrize(
@@ -24,13 +24,13 @@ from swarmer.config import Settings, get_settings
     ],
 )
 def test_durations(monkeypatch: pytest.MonkeyPatch, value: str, expected: timedelta) -> None:
-    monkeypatch.setenv("SWARMER_UPDATE_INTERVAL", value)
+    monkeypatch.setenv("KELPIE_UPDATE_INTERVAL", value)
     assert Settings(_env_file=None).update_interval == expected  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize("value", ["soon", "5 minutes", "h5", "5x"])
 def test_bad_durations_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    monkeypatch.setenv("SWARMER_DRIFT_INTERVAL", value)
+    monkeypatch.setenv("KELPIE_DRIFT_INTERVAL", value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)  # type: ignore[call-arg]
 
@@ -38,8 +38,8 @@ def test_bad_durations_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) 
 @pytest.mark.parametrize(
     ("name", "value", "hint"),
     [
-        ("SWARMER_SECRET_KEY", "too-short", "swarmer generate-key"),
-        ("SWARMER_AGE_KEY", "AGE-SECRET-KEY-1NOPE", "swarmer generate-age-key"),
+        ("KELPIE_SECRET_KEY", "too-short", "kelpie generate-key"),
+        ("KELPIE_AGE_KEY", "AGE-SECRET-KEY-1NOPE", "kelpie generate-age-key"),
     ],
 )
 def test_malformed_keys_are_explained(

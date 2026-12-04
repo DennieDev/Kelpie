@@ -4,10 +4,10 @@ import starlight from '@astrojs/starlight';
 import starlightOpenAPI, { openAPISidebarGroups } from 'starlight-openapi';
 
 export default defineConfig({
-	site: 'https://swarmer.dennie.io',
+	site: 'https://kelpie.run',
 	integrations: [
 		starlight({
-			title: 'Swarmer',
+			title: 'Kelpie',
 			description: 'Git-driven management UI for Docker Swarm stacks and Docker Compose projects.',
 			logo: {
 				light: './src/assets/logo-light.svg',
@@ -15,10 +15,10 @@ export default defineConfig({
 			},
 			favicon: '/favicon.svg',
 			social: [
-				{ icon: 'github', label: 'GitHub', href: 'https://github.com/DennieDev/swarmer' },
+				{ icon: 'github', label: 'GitHub', href: 'https://github.com/DennieDev/kelpie' },
 			],
 			editLink: {
-				baseUrl: 'https://github.com/DennieDev/swarmer/edit/main/site/',
+				baseUrl: 'https://github.com/DennieDev/kelpie/edit/main/site/',
 			},
 			customCss: ['./src/styles/theme.css'],
 			expressiveCode: {
@@ -51,7 +51,7 @@ export default defineConfig({
 					],
 				},
 				{
-					label: 'Running Swarmer',
+					label: 'Running Kelpie',
 					items: [
 						'operations/endpoints',
 						'operations/node-usage',

@@ -1,9 +1,9 @@
 ---
 title: Image updates
-description: Have Swarmer look for newer images with an x-updates block.
+description: Have Kelpie look for newer images with an x-updates block.
 ---
 
-An `x-updates` block on a service asks Swarmer to look for newer images:
+An `x-updates` block on a service asks Kelpie to look for newer images:
 
 ```yaml title="stacks/app/compose.yaml"
 services:
@@ -20,11 +20,11 @@ services:
 | `mode` | `version`, `digest`, `none` | required | `version` looks for newer tags. `digest` follows a moving tag such as `latest` and reports when it points somewhere new. |
 | `allow` | `patch`, `minor`, `major` | `minor` | For `version`: the largest step to take. `minor` allows `2.4.1` to `2.5.0` but not `3.0.0`. |
 | `match` | a regular expression | inferred from the tag | Which tags count. `2.4.1-alpine` gives `^\d+\.\d+\.\d+-alpine$`, so `-alpine` stays `-alpine`. |
-| `action` | `commit`, `pr`, `notify`, `none` | `notify` | Commit the new tag, open a pull request, only send a notification, or only show it in Swarmer. |
+| `action` | `commit`, `pr`, `notify`, `none` | `notify` | Commit the new tag, open a pull request, only send a notification, or only show it in Kelpie. |
 
 ## When checks run
 
-Every six hours (`SWARMER_UPDATE_INTERVAL`), and within a minute of any change to the stack in
+Every six hours (`KELPIE_UPDATE_INTERVAL`), and within a minute of any change to the stack in
 git.
 
 ## What happens next
@@ -35,5 +35,5 @@ Pull requests need a forge set on the repository (GitHub, GitLab, or Gitea/Forge
 
 ## Private registries
 
-Add credentials under Registries. Swarmer uses them to look for updates, to check that images
+Add credentials under Registries. Kelpie uses them to look for updates, to check that images
 exist before a deploy, and passes them to Swarm with `--with-registry-auth`.

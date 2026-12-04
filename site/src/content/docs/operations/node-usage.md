@@ -3,7 +3,7 @@ title: Node usage
 description: CPU, memory, and disk usage per node, and an alert before a disk fills up.
 ---
 
-The agent on each node reports the host's CPU, memory, load, and filesystem usage. Swarmer asks
+The agent on each node reports the host's CPU, memory, load, and filesystem usage. Kelpie asks
 every 30 seconds and keeps the last hour in memory, which is enough to see what a node is doing
 now and whether something just changed. A restart of the server clears it.
 
@@ -16,7 +16,7 @@ now and whether something just changed. A restart of the server clears it.
 - **Overview** lists disks that are almost full.
 
 For long-term graphs and alerting on anything else, use a monitoring system such as Prometheus
-with node exporter and cAdvisor. Swarmer doesn't store history.
+with node exporter and cAdvisor. Kelpie doesn't store history.
 
 ## What is measured
 
@@ -37,7 +37,7 @@ reports CPU and memory, which aren't namespaced, but no filesystems.
 
 ## Disk alerts
 
-When a filesystem reaches `SWARMER_DISK_ALERT_PERCENT` (90 by default), Swarmer sends a
+When a filesystem reaches `KELPIE_DISK_ALERT_PERCENT` (90 by default), Kelpie sends a
 `disk.full` [notification](/operations/notifications/). When it drops 5 points below the
 threshold, it sends `disk.recovered`. Each is sent once: the state is kept in the database, so
 a server restart or an upgrade doesn't repeat it. A filesystem that's unmounted while full is
@@ -52,7 +52,7 @@ sizes in `data`:
   "title": "/var/lib/docker on node-2 is 91% full",
   "text": "/var/lib/docker: 182.0 GiB of 200.0 GiB used, 18.0 GiB free",
   "stack": null,
-  "link": "https://swarmer.example.com/nodes/x7k2...",
+  "link": "https://kelpie.example.com/nodes/x7k2...",
   "data": {
     "host": "node-2",
     "node_id": "x7k2...",
@@ -71,11 +71,11 @@ sizes in `data`:
 On a node of an endpoint, `endpoint` names it and the title adds it after the host, as in
 `/ on node-2 (edge-01) is 91% full`.
 
-Set `SWARMER_DISK_ALERT_PERCENT=0` to turn the alert off. Node and agent outages have their own
+Set `KELPIE_DISK_ALERT_PERCENT=0` to turn the alert off. Node and agent outages have their own
 events, `node.down` and `agent.unreachable`.
 
 ## Upgrading
 
 Usage figures need an agent of the same version as the server. An older agent shows "doesn't
-report usage yet" until it's updated; on Swarm it updates with Swarmer's stack, edge agents have
+report usage yet" until it's updated; on Swarm it updates with Kelpie's stack, edge agents have
 to be started again with the new image.

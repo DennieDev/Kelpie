@@ -1,10 +1,10 @@
 ---
-title: Managing Swarmer with Swarmer
-description: Keep Swarmer's own stack in git and deploy it from Swarmer.
+title: Managing Kelpie with Kelpie
+description: Keep Kelpie's own stack in git and deploy it from Kelpie.
 ---
 
-Once a repository is added, Swarmer can manage its own stack like any other. On the Stacks page,
-follow **Add them to git** and add `swarmer` to the repository:
+Once a repository is added, Kelpie can manage its own stack like any other. On the Stacks page,
+follow **Add them to git** and add `kelpie` to the repository:
 
 - The Swarm secrets from the install become external references, so the keys never reach git.
   An install that passes its keys as environment variables instead (an older stack file with
@@ -15,9 +15,9 @@ follow **Add them to git** and add `swarmer` to the repository:
   server stopped is finished by the new one. Behind Traefik, the server also gets
   `traefik.swarm.lbswarm: "true"`, so requests only reach it once it is healthy.
 - The stack starts with `deploy: manual`, which is also the safer choice to keep. Every deploy
-  of this stack restarts Swarmer.
+  of this stack restarts Kelpie.
 
-Keep the `docker-compose.yml` you installed with. If a change ever keeps Swarmer from
+Keep the `docker-compose.yml` you installed with. If a change ever keeps Kelpie from
 starting, revert it in git and deploy that file by hand, as when installing.
 
 Change the database service with care: a deploy that restarts Postgres interrupts the server

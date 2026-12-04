@@ -9,13 +9,13 @@ import yaml
 from fastapi import HTTPException
 from starlette.datastructures import Headers
 
-from swarmer.crypto import Cipher, MissingSecretKey, generate_key, generate_ssh_keypair
-from swarmer.deploy.compose import ComposeError, add_labels
-from swarmer.deploy.converge import _parse_time, converge_swarm, service_state
-from swarmer.models import DeployMode, StackType
-from swarmer.server.api.repositories import check_url
-from swarmer.stacks.settings import InvalidSettings, parse_settings, stack_name
-from swarmer.stacks.webhooks import verify
+from kelpie.crypto import Cipher, MissingSecretKey, generate_key, generate_ssh_keypair
+from kelpie.deploy.compose import ComposeError, add_labels
+from kelpie.deploy.converge import _parse_time, converge_swarm, service_state
+from kelpie.models import DeployMode, StackType
+from kelpie.server.api.repositories import check_url
+from kelpie.stacks.settings import InvalidSettings, parse_settings, stack_name
+from kelpie.stacks.webhooks import verify
 
 
 def test_cipher_round_trip() -> None:
@@ -37,10 +37,10 @@ def test_cipher_with_wrong_key() -> None:
 
 
 def test_ssh_keypair() -> None:
-    private, public = generate_ssh_keypair("swarmer-infra")
+    private, public = generate_ssh_keypair("kelpie-infra")
     assert private.startswith("-----BEGIN OPENSSH PRIVATE KEY-----")
     assert public.startswith("ssh-ed25519 ")
-    assert public.endswith(" swarmer-infra")
+    assert public.endswith(" kelpie-infra")
 
 
 def test_add_labels_swarm_merges_existing() -> None:
@@ -52,18 +52,18 @@ def test_add_labels_swarm_merges_existing() -> None:
             }
         }
     )
-    result = yaml.safe_load(add_labels(normalized, StackType.SWARM, {"swarmer.stack": "shop"}))
+    result = yaml.safe_load(add_labels(normalized, StackType.SWARM, {"kelpie.stack": "shop"}))
     assert result["services"]["web"]["deploy"]["labels"] == {
         "traefik.enable": "true",
-        "swarmer.stack": "shop",
+        "kelpie.stack": "shop",
     }
-    assert result["services"]["db"]["deploy"]["labels"] == {"swarmer.stack": "shop"}
+    assert result["services"]["db"]["deploy"]["labels"] == {"kelpie.stack": "shop"}
 
 
 def test_add_labels_compose_uses_container_labels() -> None:
     normalized = "services:\n  web:\n    image: nginx\n    labels:\n      a: '1'\n"
-    result = yaml.safe_load(add_labels(normalized, StackType.COMPOSE, {"swarmer.stack": "shop"}))
-    assert result["services"]["web"]["labels"] == {"a": "1", "swarmer.stack": "shop"}
+    result = yaml.safe_load(add_labels(normalized, StackType.COMPOSE, {"kelpie.stack": "shop"}))
+    assert result["services"]["web"]["labels"] == {"a": "1", "kelpie.stack": "shop"}
 
 
 def test_swarm_rendering_keeps_literal_dollars() -> None:

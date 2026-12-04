@@ -95,8 +95,8 @@
 
 {#if sops && !sops.available}
 	<p class="error">
-		SWARMER_AGE_KEY is not set, so Swarmer can't read or write secrets. Generate one with
-		<code>swarmer generate-age-key</code>.
+		KELPIE_AGE_KEY is not set, so Kelpie can't read or write secrets. Generate one with
+		<code>kelpie generate-age-key</code>.
 	</p>
 {:else if saved}
 	<div class="panel">
@@ -173,7 +173,7 @@
 	{/if}
 	{#if sops?.recipient}
 		<p class="muted small">
-			Swarmer's public key: <code>{sops.recipient}</code>. Add it to the repository's
+			Kelpie's public key: <code>{sops.recipient}</code>. Add it to the repository's
 			<code>.sops.yaml</code> next to your own key so both of you can decrypt.
 		</p>
 	{/if}

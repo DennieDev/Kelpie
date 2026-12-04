@@ -2,7 +2,7 @@
 export type Theme = 'system' | 'light' | 'dark';
 
 // Also read by the script in app.html, which applies the choice before the page paints.
-const KEY = 'swarmer-theme';
+const KEY = 'kelpie-theme';
 
 function stored(): Theme {
 	try {

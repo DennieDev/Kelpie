@@ -2,8 +2,8 @@
 import pytest
 from starlette.datastructures import Headers
 
-from swarmer.auth.ratelimit import LoginThrottle
-from swarmer.server.origin import is_cross_site
+from kelpie.auth.ratelimit import LoginThrottle
+from kelpie.server.origin import is_cross_site
 
 
 @pytest.mark.parametrize(
@@ -14,8 +14,8 @@ from swarmer.server.origin import is_cross_site
         ({"sec-fetch-site": "none"}, False),
         ({"sec-fetch-site": "same-site"}, True),
         ({"sec-fetch-site": "cross-site"}, True),
-        ({"origin": "https://swarmer.example", "host": "swarmer.example"}, False),
-        ({"origin": "https://evil.example", "host": "swarmer.example"}, True),
+        ({"origin": "https://kelpie.example", "host": "kelpie.example"}, False),
+        ({"origin": "https://evil.example", "host": "kelpie.example"}, True),
     ],
 )
 def test_is_cross_site(headers: dict[str, str], expected: bool) -> None:

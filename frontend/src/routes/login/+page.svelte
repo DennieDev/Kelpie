@@ -50,7 +50,7 @@
 	<div class="panel box">
 		<div class="brand">
 			<div>
-				<h1 aria-label="Swarmer"><Logo size={34} name /></h1>
+				<h1 aria-label="Kelpie"><Logo size={34} name /></h1>
 				<p class="muted">Sign in to manage your stacks</p>
 			</div>
 		</div>

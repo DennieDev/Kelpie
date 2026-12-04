@@ -8,12 +8,12 @@ description: How the server, agents, and database fit together.
                |  HTTPS + WebSocket
                v
    +-----------------------+         +------------+
-   |    swarmer server     |-------->|  Postgres  |
+   |    kelpie server     |-------->|  Postgres  |
    |  (on a Swarm manager) |         +------------+
    +-----------------------+
      |  docker.sock    |   overlay network (token auth)
      v                 v
-  Docker API     swarmer agent (global service, one per node)
+  Docker API     kelpie agent (global service, one per node)
   (cluster-          |
    level ops)        v
                 docker.sock + host paths (node-local ops)
@@ -36,7 +36,7 @@ replica stays safe.
 
 ## Agent
 
-The same image, started as `swarmer agent`, as a global service in Swarmer's own stack with the
+The same image, started as `kelpie agent`, as a global service in Kelpie's own stack with the
 Docker socket and `/` (read-only) mounted. Everything it does is scoped to its own node:
 
 - container exec (terminals) and container logs,
@@ -68,14 +68,14 @@ compose editor and diffs, xterm.js for terminals.
 
 ## Security
 
-- Access to the Docker socket is root on the host. Swarmer's access control and audit log are the
+- Access to the Docker socket is root on the host. Kelpie's access control and audit log are the
   main defense, so roles are checked on every endpoint, including WebSocket upgrades.
 - CSRF protection on all state-changing requests. A strict Content Security Policy: scripts only
-  from Swarmer itself, no framing.
+  from Kelpie itself, no framing.
 - Webhook payloads are verified before any work happens.
 - Git credentials, registry credentials, and the age key are never returned by the API.
 
 ## The image
 
-One image, `ghcr.io/denniedev/swarmer`, with the application, the docker CLI, the compose plugin,
+One image, `ghcr.io/denniedev/kelpie`, with the application, the docker CLI, the compose plugin,
 `git`, and `sops`.

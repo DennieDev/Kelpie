@@ -1,9 +1,9 @@
 ---
 title: Repository layout
-description: How Swarmer finds stacks in a git repository.
+description: How Kelpie finds stacks in a git repository.
 ---
 
-Swarmer deploys what is in git. One repository holds any number of stacks, one folder each,
+Kelpie deploys what is in git. One repository holds any number of stacks, one folder each,
 under a stacks folder (`stacks` by default, set per repository):
 
 ```
@@ -13,7 +13,7 @@ stacks/
     compose.yaml
     .env                   # optional, plain variables
     secrets.env            # optional, SOPS-encrypted variables
-    swarmer.yaml           # optional, per-stack settings
+    kelpie.yaml           # optional, per-stack settings
   monitoring/
     compose.yaml
 ```
@@ -32,24 +32,24 @@ the compose file through relative paths, as with `docker stack deploy`.
 
 ## New and empty repositories
 
-A new, empty repository works. On the first sync Swarmer pushes a commit with the stacks folder
-and, when `SWARMER_AGE_KEY` is set, a `.sops.yaml` that lists Swarmer's public key. That needs
+A new, empty repository works. On the first sync Kelpie pushes a commit with the stacks folder
+and, when `KELPIE_AGE_KEY` is set, a `.sops.yaml` that lists Kelpie's public key. That needs
 write access, the same as editing stacks. A repository that has commits but not the configured
 branch is left alone and shows an error.
 
 ## Removing a stack
 
-Removing a folder marks the stack as removed in Swarmer. Its services keep running until you
+Removing a folder marks the stack as removed in Kelpie. Its services keep running until you
 remove the stack: an admin can do that from the stack page with **Remove**. It runs
 `docker stack rm` (or `docker compose down`) if anything is still running, then deletes the stack
 with its revisions and deployments. The audit log keeps a record.
 
 ## Syncing
 
-On every new commit Swarmer fetches, finds the stack folders that changed, and creates a revision
+On every new commit Kelpie fetches, finds the stack folders that changed, and creates a revision
 for each. It polls each repository (every 5 minutes by default, set per repository) and syncs
 right away when a [webhook](/operations/webhooks/) arrives.
 
-Repositories authenticate with an SSH deploy key that Swarmer generates, or an HTTPS token. Pull
+Repositories authenticate with an SSH deploy key that Kelpie generates, or an HTTPS token. Pull
 requests, from edits or image updates, also need a forge token for GitHub, GitLab, or
 Gitea/Forgejo.

@@ -10,7 +10,7 @@
 		<polygon class="cell" points="44.03,31.12 53.81,36.77 53.81,48.07 44.03,53.72 34.24,48.07 34.24,36.77" />
 		<polygon class="cell honey" points="32.00,10.28 41.79,15.93 41.79,27.23 32.00,32.88 22.21,27.23 22.21,15.93" />
 	</svg>
-	{#if name}<span class="name">swarmer</span>{/if}
+	{#if name}<span class="name">kelpie</span>{/if}
 </span>
 
 <style>

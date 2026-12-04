@@ -15,11 +15,11 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from swarmer.agent.app import create_app as create_agent_app
-from swarmer.agents.pool import AgentPool
-from swarmer.edge.agent import EdgeAgent
-from swarmer.edge.keys import EdgeKey
-from swarmer.server.app import create_app
+from kelpie.agent.app import create_app as create_agent_app
+from kelpie.agents.pool import AgentPool
+from kelpie.edge.agent import EdgeAgent
+from kelpie.edge.keys import EdgeKey
+from kelpie.server.app import create_app
 from tests.conftest import make_settings
 from tests.gitrepo import Repo
 from tests.integration.test_swarm import (
@@ -27,7 +27,7 @@ from tests.integration.test_swarm import (
     AGENT_URLS,
     DOCKER_HOST,
     PASSWORD,
-    Swarmer,
+    Kelpie,
     _cleanup,
     compose,
     on_node,
@@ -45,10 +45,10 @@ ENDPOINT = "edge-01"
 
 @dataclass
 class Remote:
-    swarmer: Swarmer
+    kelpie: Kelpie
 
     async def get(self, path: str, **params: Any) -> Any:
-        response = await self.swarmer.client.get(path, params={"endpoint": ENDPOINT, **params})
+        response = await self.kelpie.client.get(path, params={"endpoint": ENDPOINT, **params})
         assert response.status_code == 200, response.text
         return response.json()
 
@@ -62,7 +62,7 @@ async def edge_agent(key: str, root: Path) -> AsyncIterator[None]:
         host_root=root,
     )
     # Unix socket paths are limited to about 100 bytes; pytest's tmp_path can be longer.
-    with tempfile.TemporaryDirectory(prefix="swarmer-it-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="kelpie-it-") as tmp:
         socket = Path(tmp) / "agent.sock"
         api, api_task = await serve(create_agent_app(settings), uds=str(socket))
         nodes = AgentPool(settings)
@@ -107,21 +107,21 @@ async def remote(clean_db: str, tmp_path: Path) -> AsyncIterator[Remote]:
                     return any(e["name"] == ENDPOINT and e["connected"] for e in listed)
 
                 await until(connected, 30)
-                yield Remote(Swarmer(client, Repo(tmp_path / "origin"), stack))
+                yield Remote(Kelpie(client, Repo(tmp_path / "origin"), stack))
     finally:
         _cleanup(stack)
         await stop(server, server_task)
 
 
 async def test_remote_swarm_through_an_edge_agent(remote: Remote) -> None:
-    swarmer = remote.swarmer
+    kelpie = remote.kelpie
     nodes = await remote.get("/api/nodes")
     assert sorted(n["hostname"] for n in nodes) == ["manager", "worker1", "worker2"]
 
-    path = f"/srv/{swarmer.stack}"
+    path = f"/srv/{kelpie.stack}"
     on_node("worker1", "mkdir", "-p", path)
-    swarmer.write(f"endpoint: {ENDPOINT}\n", "swarmer.yaml")
-    swarmer.write(
+    kelpie.write(f"endpoint: {ENDPOINT}\n", "kelpie.yaml")
+    kelpie.write(
         compose(
             command="sh -c 'echo hello from a worker; sleep 3600'",
             replicas=2,
@@ -132,9 +132,9 @@ async def test_remote_swarm_through_an_edge_agent(remote: Remote) -> None:
             ),
         )
     )
-    await swarmer.add_repository()
-    await swarmer.push("Add app")
-    d = await swarmer.deployed()
+    await kelpie.add_repository()
+    await kelpie.push("Add app")
+    d = await kelpie.deployed()
     assert d["status"] == "failed"
     assert d["stage"] == "preflight"
     # Checked by the agents on the workers themselves, not the edge agent's own host.
@@ -142,11 +142,11 @@ async def test_remote_swarm_through_an_edge_agent(remote: Remote) -> None:
     assert "worker1" not in d["error"]
 
     on_node("worker2", "mkdir", "-p", path)
-    retry = await swarmer.deploy()
+    retry = await kelpie.deploy()
     assert retry["status"] == "succeeded", retry["error"]
 
     services = await remote.get("/api/services")
-    [service] = [s for s in services if s["name"] == f"{swarmer.stack}_app"]
+    [service] = [s for s in services if s["name"] == f"{kelpie.stack}_app"]
     tasks = await remote.get(f"/api/services/{service['id']}/tasks")
     running = [t for t in tasks if t["state"] == "running"]
     assert {t["node"] for t in running} == {"worker1", "worker2"}

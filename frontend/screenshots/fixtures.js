@@ -44,7 +44,7 @@ function revision(n, message, author, at) {
 
 const rev = {
 	auth: revision(1, 'Raise Keycloak memory limit to 1 GiB', 'Jamie Hughes', days(3)),
-	blog: revision(2, 'Update ghost to 6.4.1', 'swarmer', hours(3)),
+	blog: revision(2, 'Update ghost to 6.4.1', 'kelpie', hours(3)),
 	monitoringOld: revision(3, 'Add alert for disk usage above 85%', 'Oliver Bennett', days(2)),
 	monitoring: revision(4, 'Scrape the shop API metrics endpoint', 'Oliver Bennett', minutes(40)),
 	shopOld: revision(5, 'Add Redis for sessions', 'Emma Clarke', days(1)),
@@ -560,7 +560,7 @@ export function respond(path) {
 				files: [
 					{ path: 'compose.yaml', content: shopCompose, binary: false, size: shopCompose.length },
 					{
-						path: 'swarmer.yaml',
+						path: 'kelpie.yaml',
 						content: 'deploy: approve\nedits: pr\n',
 						binary: false,
 						size: 26

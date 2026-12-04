@@ -13,11 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from swarmer.auth.access import Access
-from swarmer.auth.passwords import hash_password
-from swarmer.events import RESYNC, Change, EventHub, install, parse, payloads
-from swarmer.migrate import upgrade
-from swarmer.models import (
+from kelpie.auth.access import Access
+from kelpie.auth.passwords import hash_password
+from kelpie.events import RESYNC, Change, EventHub, install, parse, payloads
+from kelpie.migrate import upgrade
+from kelpie.models import (
     Deployment,
     DeploymentEvent,
     DeploymentStatus,
@@ -28,8 +28,8 @@ from swarmer.models import (
     Stack,
     User,
 )
-from swarmer.server.api.live import visible
-from swarmer.server.app import create_app
+from kelpie.server.api.live import visible
+from kelpie.server.app import create_app
 from tests.conftest import TEST_DATABASE_URL, make_settings
 from tests.fakes import FakeReader
 

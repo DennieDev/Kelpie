@@ -9,9 +9,9 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from swarmer.agent import app as agent_app
-from swarmer.agent import paths
-from swarmer.agent.app import create_app
+from kelpie.agent import app as agent_app
+from kelpie.agent import paths
+from kelpie.agent.app import create_app
 from tests.conftest import client_for, make_settings
 
 TOKEN = "agent-token-for-tests"
@@ -141,7 +141,7 @@ async def agent(host: Path) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def test_agent_requires_a_token() -> None:
-    with pytest.raises(RuntimeError, match="SWARMER_AGENT_TOKEN"):
+    with pytest.raises(RuntimeError, match="KELPIE_AGENT_TOKEN"):
         create_app(make_settings(agent_token=None))
 
 

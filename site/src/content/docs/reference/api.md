@@ -1,6 +1,6 @@
 ---
 title: API
-description: Use the Swarmer API from scripts with API tokens.
+description: Use the Kelpie API from scripts with API tokens.
 ---
 
 Scripts use the same API as the UI, authenticated with a token instead of a login. Create one
@@ -8,7 +8,7 @@ under Account, API tokens, and send it as a bearer token:
 
 ```sh
 curl -H "Authorization: Bearer sw_..." \
-  https://swarmer.example.com/api/stacks
+  https://kelpie.example.com/api/stacks
 ```
 
 A token acts as the user who created it, with no role higher than the one picked for it. Every

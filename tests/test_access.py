@@ -10,9 +10,9 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from swarmer.auth.access import Access
-from swarmer.auth.passwords import hash_password
-from swarmer.models import (
+from kelpie.auth.access import Access
+from kelpie.auth.passwords import hash_password
+from kelpie.models import (
     AuditEntry,
     Group,
     GroupMember,
@@ -23,7 +23,7 @@ from swarmer.models import (
     Stack,
     User,
 )
-from swarmer.server.app import create_app
+from kelpie.server.app import create_app
 from tests.conftest import client_for, make_settings
 from tests.fakes import FakeReader
 from tests.test_pipeline import FakeCli

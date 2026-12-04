@@ -55,10 +55,10 @@
 
 <h1>Endpoints</h1>
 <p class="muted">
-	Docker hosts and Swarm clusters outside the one Swarmer runs on. Each runs an agent that
-	connects out to Swarmer, so the host needs no open ports. Pick one for a stack with
-	<code>endpoint: name</code> in its <code>swarmer.yaml</code>; without it, a stack deploys to
-	<code>local</code>, the Swarm or host Swarmer itself runs on.
+	Docker hosts and Swarm clusters outside the one Kelpie runs on. Each runs an agent that
+	connects out to Kelpie, so the host needs no open ports. Pick one for a stack with
+	<code>endpoint: name</code> in its <code>kelpie.yaml</code>; without it, a stack deploys to
+	<code>local</code>, the Swarm or host Kelpie itself runs on.
 </p>
 
 <Status loading={endpoints.loading && !endpoints.data} error={endpoints.error} />
@@ -78,8 +78,8 @@
 			documentation instead.
 		</p>
 		<p class="muted">
-			The agent needs to reach Swarmer at the address in the key. Set
-			<code>SWARMER_PUBLIC_URL</code> if Swarmer is behind a proxy.
+			The agent needs to reach Kelpie at the address in the key. Set
+			<code>KELPIE_PUBLIC_URL</code> if Kelpie is behind a proxy.
 		</p>
 		<button class="link" onclick={() => (issued = undefined)}>done</button>
 	</div>

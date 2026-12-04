@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import pytest
 
-from swarmer import __version__
-from swarmer.cli import main
+from kelpie import __version__
+from kelpie.cli import main
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:

@@ -1,13 +1,13 @@
 ---
 title: Configuration
-description: Every SWARMER_* environment variable.
+description: Every KELPIE_* environment variable.
 ---
 
-Swarmer is configured with `SWARMER_*` environment variables. The tables leave out the prefix:
-`DATABASE_URL` means `SWARMER_DATABASE_URL`.
+Kelpie is configured with `KELPIE_*` environment variables. The tables leave out the prefix:
+`DATABASE_URL` means `KELPIE_DATABASE_URL`.
 
 Any variable can also come from a Swarm secret named after it in lower case:
-`swarmer_database_url` for `SWARMER_DATABASE_URL`. Use that for the database URL and the keys,
+`kelpie_database_url` for `KELPIE_DATABASE_URL`. Use that for the database URL and the keys,
 since environment variables show up in `docker service inspect`.
 
 Durations take values such as `30s`, `5m`, `6h`, or `90d`.
@@ -22,15 +22,15 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `PUBLIC_URL` | from the request | External address, for OIDC redirect URIs, edge agent keys, and links in notifications. |
 | `TRUSTED_PROXIES` | `127.0.0.1` | Comma-separated IPs or CIDRs whose forwarded headers are trusted. Behind a CDN, include its ranges; see [Client addresses](/install/#client-addresses). |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error`. |
-| `DATA_DIR` | `/var/lib/swarmer` | Git checkouts and SSH known hosts. Swarmer recreates the checkouts if lost. |
+| `DATA_DIR` | `/var/lib/kelpie` | Git checkouts and SSH known hosts. Kelpie recreates the checkouts if lost. |
 | `DOCKER_HOST` | `DOCKER_HOST`, then the local socket | Docker daemon to use for the local endpoint. |
 
 ## Keys and login
 
 | Variable | Default | |
 | --- | --- | --- |
-| `SECRET_KEY` | none | Encrypts stored credentials. Generate with `swarmer generate-key`. Without it, repositories can only use public URLs. |
-| `AGE_KEY` | none | Decrypts `secrets.env` files. Generate with `swarmer generate-age-key`. |
+| `SECRET_KEY` | none | Encrypts stored credentials. Generate with `kelpie generate-key`. Without it, repositories can only use public URLs. |
+| `AGE_KEY` | none | Decrypts `secrets.env` files. Generate with `kelpie generate-age-key`. |
 | `INITIAL_ADMIN_USERNAME` | `admin` | Name of the user created on first start. |
 | `INITIAL_ADMIN_PASSWORD` | none | Creates that user on first start, while there are no users (12 characters or more). |
 | `SESSION_IDLE_TIMEOUT` | `8h` | Logs out after this long without requests. |
@@ -41,7 +41,7 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 
 | Variable | Default | |
 | --- | --- | --- |
-| `COMMIT_NAME`, `COMMIT_EMAIL` | `Swarmer`, `swarmer@localhost` | Committer of Swarmer's commits. The author is the logged-in user. |
+| `COMMIT_NAME`, `COMMIT_EMAIL` | `Kelpie`, `kelpie@localhost` | Committer of Kelpie's commits. The author is the logged-in user. |
 | `ALLOW_LOCAL_REPOSITORIES` | `false` | Allow `file://` and plain-path repository URLs, which read the server's own filesystem. |
 
 ## Deploys and background jobs
@@ -72,7 +72,7 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `SMTP_PORT` | `587` | |
 | `SMTP_SECURITY` | `starttls` | `starttls`, `tls` (implicit, usually port 465), or `none`. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | none | |
-| `SMTP_FROM` | `swarmer@localhost` | Sender address. |
+| `SMTP_FROM` | `kelpie@localhost` | Sender address. |
 
 ## Agents
 

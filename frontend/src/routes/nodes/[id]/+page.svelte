@@ -86,7 +86,7 @@
 
 {#if agentsMissing(disk.error)}
 	<p class="panel muted">
-		Usage, volumes, and images come from the Swarmer agent on this node. {disk.error}
+		Usage, volumes, and images come from the Kelpie agent on this node. {disk.error}
 	</p>
 {:else}
 	<h2>Usage</h2>

@@ -12,7 +12,7 @@ export function extensionsFor(path: string, readOnly = false): Extension[] {
 		basicSetup,
 		/\.ya?ml$/.test(path) ? yaml() : [],
 		dark ? oneDark : [],
-		// Above the one-dark theme, so its own grey background gives way to Swarmer's colours.
+		// Above the one-dark theme, so its own grey background gives way to Kelpie's colours.
 		Prec.highest(
 			EditorView.theme({
 			'&': { fontSize: '13px', height: '100%', backgroundColor: 'var(--panel)' },

@@ -8,9 +8,9 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from swarmer.auth.passwords import hash_password
-from swarmer.models import ApiToken, AuditEntry, User
-from swarmer.server.app import create_app
+from kelpie.auth.passwords import hash_password
+from kelpie.models import ApiToken, AuditEntry, User
+from kelpie.server.app import create_app
 from tests.conftest import client_for, make_settings
 
 pytestmark = pytest.mark.postgres

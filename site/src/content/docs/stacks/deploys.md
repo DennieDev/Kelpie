@@ -5,7 +5,7 @@ description: Deploy modes, the stages of a deploy, failures, rollback, and drift
 
 ## Deploy modes
 
-Each stack has a deploy mode, from its [`swarmer.yaml`](/stacks/settings/) or the repository's
+Each stack has a deploy mode, from its [`kelpie.yaml`](/stacks/settings/) or the repository's
 default. It decides what happens when a new revision arrives:
 
 - `auto`: deploy it right away.
@@ -25,8 +25,8 @@ the deployment page.
 4. **Apply.** Create the hash-named secrets and configs, then run
    `docker stack deploy --with-registry-auth --prune` or `docker compose up -d --remove-orphans`.
 5. **Converge.** Watch the tasks or containers until they are running and healthy, or until
-   `SWARMER_DEPLOY_TIMEOUT` (5 minutes) runs out. A Swarm deploy only succeeds once its services
-   have run for `SWARMER_DEPLOY_STABLE_FOR` (15 seconds) without a task failing. Task errors are
+   `KELPIE_DEPLOY_TIMEOUT` (5 minutes) runs out. A Swarm deploy only succeeds once its services
+   have run for `KELPIE_DEPLOY_STABLE_FOR` (15 seconds) without a task failing. Task errors are
    collected per service.
 
 Only one deployment per stack runs at a time. A revision that arrives during a deploy waits for
@@ -34,7 +34,7 @@ it.
 
 ## Pre-flight checks
 
-Before anything changes on the endpoint, Swarmer checks that:
+Before anything changes on the endpoint, Kelpie checks that:
 
 - the compose file is valid,
 - every image exists in its registry, using the credentials under Registries,
@@ -46,11 +46,11 @@ Before anything changes on the endpoint, Swarmer checks that:
 
 ## Labels
 
-Swarmer labels every service it deploys, so running services can be traced back to git:
+Kelpie labels every service it deploys, so running services can be traced back to git:
 
-- `swarmer.stack`: the stack name
-- `swarmer.revision`: the revision ID
-- `swarmer.commit`: the commit SHA
+- `kelpie.stack`: the stack name
+- `kelpie.revision`: the revision ID
+- `kelpie.commit`: the commit SHA
 
 ## When a deploy fails
 
@@ -66,17 +66,17 @@ older revision from the stack page. To change what git says, revert the commit i
 ## Approvals
 
 On a stack in `approve` mode, a revision waits until a user with the operator role or higher on
-that stack approves it. Swarmer announces each waiting deployment once, through the
+that stack approves it. Kelpie announces each waiting deployment once, through the
 [notifications](/operations/notifications/) that subscribe to approval requests.
 
-With `SWARMER_SEPARATE_APPROVER=true`, the author of a change can't approve it, or deploy it by
-hand on that stack. Authors are matched on the commit's email address. Edits made in Swarmer carry
-the user's email, or `<username>@swarmer.local` when they have none.
+With `KELPIE_SEPARATE_APPROVER=true`, the author of a change can't approve it, or deploy it by
+hand on that stack. Authors are matched on the commit's email address. Edits made in Kelpie carry
+the user's email, or `<username>@kelpie.local` when they have none.
 
 ## Drift
 
-After each successful Swarm deploy, Swarmer stores how each service looked. Every
-`SWARMER_DRIFT_INTERVAL` (5 minutes) it compares the running services with that and flags the
+After each successful Swarm deploy, Kelpie stores how each service looked. Every
+`KELPIE_DRIFT_INTERVAL` (5 minutes) it compares the running services with that and flags the
 stack as drifted when they differ, for example after someone ran `docker service update` by hand.
 The stack page lists the differences: changed replicas, image, environment, removed services,
 and services with the stack's label that the stack doesn't define. Environment changes name the
@@ -85,5 +85,5 @@ variable but never show its value.
 `docker service update --force` only restarts tasks and doesn't count as drift, and the order of
 plain lists such as environment variables is ignored.
 
-Swarmer doesn't correct drift on its own. Deploying the stack again puts it back. Compose
+Kelpie doesn't correct drift on its own. Deploying the stack again puts it back. Compose
 projects aren't checked for drift yet.

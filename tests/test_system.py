@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from swarmer.agent import system
+from kelpie.agent import system
 
 STAT = """cpu  100 0 50 800 50 0 0 0 0 0
 cpu0 50 0 25 400 25 0 0 0 0 0

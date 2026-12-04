@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from swarmer.deploy import cli
-from swarmer.models import StackType
-from swarmer.process import Result
+from kelpie.deploy import cli
+from kelpie.models import StackType
+from kelpie.process import Result
 
 
 @pytest.fixture

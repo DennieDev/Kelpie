@@ -1,5 +1,5 @@
 [project]
-name = "swarmer"
+name = "kelpie"
 version = "0.1.0"
 description = "Git-driven management UI for Docker Swarm stacks and Docker Compose projects"
 readme = "README.md"
@@ -32,10 +32,10 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/DennieDev/swarmer"
+Repository = "https://github.com/DennieDev/kelpie"
 
 [project.scripts]
-swarmer = "swarmer.cli:main"
+kelpie = "kelpie.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -55,7 +55,7 @@ ignore = ["S104", "ASYNC109"]
 [tool.mypy]
 strict = true
 python_version = "3.13"
-packages = ["swarmer"]
+packages = ["kelpie"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
@@ -69,9 +69,9 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 markers = [
-    "postgres: needs a Postgres database (SWARMER_TEST_DATABASE_URL)",
-    "sops: needs the sops binary (on PATH or SWARMER_TEST_SOPS)",
-    "swarm: needs a test Swarm (tests/integration/swarm.sh, SWARMER_TEST_DOCKER_HOST)",
+    "postgres: needs a Postgres database (KELPIE_TEST_DATABASE_URL)",
+    "sops: needs the sops binary (on PATH or KELPIE_TEST_SOPS)",
+    "swarm: needs a test Swarm (tests/integration/swarm.sh, KELPIE_TEST_DOCKER_HOST)",
 ]
 
 [dependency-groups]

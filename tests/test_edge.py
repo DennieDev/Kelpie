@@ -14,16 +14,16 @@ import uvicorn
 from fastapi import FastAPI
 from pydantic import SecretStr
 
-from swarmer.agent.app import create_app as create_agent_app
-from swarmer.agents.pool import AGENT_KEEP_ALIVE, AgentPool
-from swarmer.deploy.preflight import preflight
-from swarmer.edge.agent import EdgeAgent
-from swarmer.edge.hub import EndpointOffline, Tunnel, TunnelAgents
-from swarmer.edge.keys import EdgeKey, hash_secret, parse_token
-from swarmer.edge.mux import Mux, Stream, StreamReset
-from swarmer.models import StackType
-from swarmer.server.api.endpoints import image_tag
-from swarmer.server.app import create_app
+from kelpie.agent.app import create_app as create_agent_app
+from kelpie.agents.pool import AGENT_KEEP_ALIVE, AgentPool
+from kelpie.deploy.preflight import preflight
+from kelpie.edge.agent import EdgeAgent
+from kelpie.edge.hub import EndpointOffline, Tunnel, TunnelAgents
+from kelpie.edge.keys import EdgeKey, hash_secret, parse_token
+from kelpie.edge.mux import Mux, Stream, StreamReset
+from kelpie.models import StackType
+from kelpie.server.api.endpoints import image_tag
+from kelpie.server.app import create_app
 from tests.conftest import make_settings
 from tests.fakes import FakeReader
 from tests.gitrepo import COMPOSE, Repo
@@ -39,10 +39,10 @@ DOCKER_INFO = {
 
 
 def test_edge_key_round_trip() -> None:
-    key = EdgeKey("https://swarmer.example.com/", uuid.uuid4(), "s3cret")
+    key = EdgeKey("https://kelpie.example.com/", uuid.uuid4(), "s3cret")
     decoded = EdgeKey.decode(key.encode())
     assert decoded == key
-    assert decoded.connect_url == "wss://swarmer.example.com/api/edge/connect"
+    assert decoded.connect_url == "wss://kelpie.example.com/api/edge/connect"
     assert parse_token(f"Bearer {key.token}") == (key.endpoint_id, "s3cret")
     assert parse_token("Bearer nope") is None
     with pytest.raises(ValueError, match="Not a valid edge key"):
@@ -229,7 +229,7 @@ async def test_tunnel_reaches_the_agent_on_every_swarm_node(tmp_path: Path) -> N
         uds=str(agent_socket),
     )
     nodes = AgentPool(edge_settings)
-    key = EdgeKey("https://swarmer.example.com", uuid.uuid4(), "s3cret")
+    key = EdgeKey("https://kelpie.example.com", uuid.uuid4(), "s3cret")
     edge = EdgeAgent(edge_settings, key, agent_socket, token, nodes)
 
     to_agent: asyncio.Queue[bytes | None] = asyncio.Queue()
@@ -361,7 +361,7 @@ async def test_agent_connects_out_and_tunnels_docker(world: World) -> None:
     data = created.json()
     key = EdgeKey.decode(data["key"])
     assert key.url == world.base_url
-    assert "SWARMER_EDGE_KEY=" in data["docker_command"]
+    assert "KELPIE_EDGE_KEY=" in data["docker_command"]
     assert data["endpoint"]["connected"] is False
 
     agent = await world.start_agent(data["key"])
@@ -413,7 +413,7 @@ async def test_endpoint_names(world: World) -> None:
 async def test_stacks_pick_an_endpoint(world: World) -> None:
     origin = Repo(world.tmp / "origin")
     origin.write("stacks/web/compose.yaml", COMPOSE)
-    origin.write("stacks/web/swarmer.yaml", "type: compose\nendpoint: edge\n")
+    origin.write("stacks/web/kelpie.yaml", "type: compose\nendpoint: edge\n")
     origin.commit("Add web")
     repo = (
         await world.api.post("/api/repositories", json={"name": "infra", "url": origin.url})

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import pytest
 
-from swarmer.sops import (
+from kelpie.sops import (
     Sops,
     SopsError,
     age_recipient,
@@ -68,11 +68,11 @@ def test_dotenv_serialization() -> None:
 
 
 @pytest.mark.sops
-async def test_file_for_other_keys_names_swarmers_key() -> None:
+async def test_file_for_other_keys_names_kelpies_key() -> None:
     key, other = generate_age_key(), generate_age_key()
     encrypted = await Sops(SOPS_BINARY or "sops", other).encrypt(
         {"TOKEN": "x"}, [age_recipient(other)]
     )
-    with pytest.raises(SopsError, match="isn't encrypted for Swarmer's key") as caught:
+    with pytest.raises(SopsError, match="isn't encrypted for Kelpie's key") as caught:
         await Sops(SOPS_BINARY or "sops", key).decrypt(encrypted)
     assert age_recipient(key) in str(caught.value)

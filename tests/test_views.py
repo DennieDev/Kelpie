@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import aiodocker
 
-from swarmer.docker import views
-from swarmer.docker.client import DockerUnavailable, NotFound, _translate
+from kelpie.docker import views
+from kelpie.docker.client import DockerUnavailable, NotFound, _translate
 from tests.fakes import (
     INFO,
     NETWORKS,

@@ -196,7 +196,7 @@
 		<div class="mappings">
 			{#each form.mappings as m, i (i)}
 				<div class="mapping">
-					<input bind:value={m.claim_value} placeholder="swarmer-admins" aria-label="Claim value" />
+					<input bind:value={m.claim_value} placeholder="kelpie-admins" aria-label="Claim value" />
 					<span class="muted">→</span>
 					<select bind:value={m.group_id} aria-label="Group">
 						<option value="" disabled>Group…</option>

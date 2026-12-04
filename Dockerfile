@@ -44,17 +44,17 @@ COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
 COPY --from=sops /sops /usr/local/bin/sops
 COPY --from=python /app/.venv /app/.venv
 COPY --from=frontend /src/build /app/static
-RUN mkdir -p /var/lib/swarmer
-VOLUME /var/lib/swarmer
+RUN mkdir -p /var/lib/kelpie
+VOLUME /var/lib/kelpie
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    SWARMER_STATIC_DIR=/app/static
+    KELPIE_STATIC_DIR=/app/static
 
-LABEL org.opencontainers.image.title="Swarmer" \
-      org.opencontainers.image.source="https://github.com/DennieDev/swarmer" \
+LABEL org.opencontainers.image.title="Kelpie" \
+      org.opencontainers.image.source="https://github.com/DennieDev/kelpie" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 EXPOSE 8000
-ENTRYPOINT ["swarmer"]
+ENTRYPOINT ["kelpie"]
 CMD ["server"]
