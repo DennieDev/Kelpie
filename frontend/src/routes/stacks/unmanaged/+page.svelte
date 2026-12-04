@@ -28,6 +28,11 @@
 	let error = $state<string | undefined>();
 	let saved = $state<{ result: SaveResult; name: string; stackId?: string } | undefined>();
 
+	// The repositories may arrive after a stack was opened.
+	$effect(() => {
+		if (selected && !repositoryId) repositoryId = repositories.data?.[0]?.id ?? '';
+	});
+
 	function query(u: UnmanagedStack): string {
 		return u.endpoint ? `?endpoint=${encodeURIComponent(u.endpoint)}` : '';
 	}
@@ -38,7 +43,6 @@
 		saved = undefined;
 		error = undefined;
 		message = `Add ${u.name}`;
-		repositoryId ||= repositories.data?.[0]?.id ?? '';
 		try {
 			generated = await api.get<GeneratedCompose>(`/unmanaged/${u.type}/${u.name}${query(u)}`);
 			compose = generated.compose;
@@ -148,14 +152,21 @@
 		<form class="panel" onsubmit={adopt}>
 			<CodeEditor bind:value={compose} path="compose.yaml" />
 			<div class="grid">
-				<label>
-					Repository
-					<select bind:value={repositoryId} required>
-						{#each repositories.data ?? [] as r (r.id)}
-							<option value={r.id}>{r.name} ({r.stacks_root || '/'}/{selected.name})</option>
-						{/each}
-					</select>
-				</label>
+				{#if repositories.data?.length === 0}
+					<p class="no-repository">
+						There is no repository to commit to yet. <a href="/repositories?add">Add a repository</a>
+						first; a new, empty one works. Then come back here.
+					</p>
+				{:else}
+					<label>
+						Repository
+						<select bind:value={repositoryId} required>
+							{#each repositories.data ?? [] as r (r.id)}
+								<option value={r.id}>{r.name} ({r.stacks_root || '/'}/{selected.name})</option>
+							{/each}
+						</select>
+					</label>
+				{/if}
 				<label>
 					After adding
 					<select bind:value={deploy}>
@@ -188,6 +199,10 @@
 <style>
 	.warn {
 		color: var(--warn);
+	}
+	.no-repository {
+		grid-column: 1 / -1;
+		margin: 0;
 	}
 	.notes {
 		margin: 0 0 1rem;

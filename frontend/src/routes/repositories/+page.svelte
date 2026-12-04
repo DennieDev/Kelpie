@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
 	import Status from '#lib/components/Status.svelte';
 	import { ago } from '#lib/format.ts';
@@ -11,7 +12,7 @@
 		topics: ['repositories', 'stacks']
 	});
 
-	let adding = $state(false);
+	let adding = $state(page.url.searchParams.has('add'));
 	let form = $state({
 		name: '',
 		url: '',
