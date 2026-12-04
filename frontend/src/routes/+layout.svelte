@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import favicon from '#lib/assets/favicon.svg';
+	import { branding, loadBranding } from '#lib/branding.svelte.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { releaseUrl } from '#lib/format.ts';
@@ -55,6 +56,7 @@
 			links: [
 				{ href: '/notifications', label: 'Notifications', icon: 'notifications', role: 'admin' },
 				{ href: '/access', label: 'Access', icon: 'access', role: 'admin' },
+				{ href: '/branding', label: 'Branding', icon: 'image', role: 'admin' },
 				{ href: '/audit', label: 'Audit log', icon: 'audit', role: 'admin' }
 			]
 		}
@@ -85,6 +87,8 @@
 			.then((health) => (version = health.version))
 			.catch(() => {});
 	});
+
+	loadBranding();
 
 	$effect(() => {
 		if (isLogin || session.checked) return;
@@ -127,8 +131,8 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
-	<title>Kelpie</title>
+	<link rel="icon" href={branding.logo_url ?? favicon} />
+	<title>{branding.title ?? 'Kelpie'}</title>
 </svelte:head>
 
 {#if isLogin}
@@ -139,11 +143,11 @@
 			<button class="menu" aria-label="Menu" onclick={() => (menuOpen = !menuOpen)}>
 				<Icon name="menu" size={18} />
 			</button>
-			<a class="brand" href="/" aria-label="Kelpie"><Logo size={20} name /></a>
+			<a class="brand" href="/" aria-label={branding.title ?? 'Kelpie'}><Logo size={20} name /></a>
 		</header>
 
 		<aside class:open={menuOpen}>
-			<a class="brand" href="/" aria-label="Kelpie"><Logo size={22} name /></a>
+			<a class="brand" href="/" aria-label={branding.title ?? 'Kelpie'}><Logo size={22} name /></a>
 			<nav>
 				{#each visibleGroups as group (group.title)}
 					{#if group.title}<div class="group">{group.title}</div>{/if}

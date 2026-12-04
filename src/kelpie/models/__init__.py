@@ -13,6 +13,7 @@ from kelpie.models.access import (
     Role,
     RoleBinding,
 )
+from kelpie.models.branding import Branding
 from kelpie.models.notification import (
     STACK_EVENTS,
     ChannelKind,
@@ -42,6 +43,7 @@ __all__ = [
     "ApiToken",
     "AuditEntry",
     "Base",
+    "Branding",
     "ChannelKind",
     "DeployMode",
     "Deployment",

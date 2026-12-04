@@ -16,7 +16,8 @@
 		{ value: 'role_binding.', label: 'Roles' },
 		{ value: 'user.', label: 'Users' },
 		{ value: 'group.', label: 'Groups' },
-		{ value: 'oidc_provider.', label: 'Login providers' }
+		{ value: 'oidc_provider.', label: 'Login providers' },
+		{ value: 'branding.', label: 'Branding' }
 	];
 
 	let action = $state('');

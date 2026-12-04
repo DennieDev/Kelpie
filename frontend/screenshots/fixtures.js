@@ -575,6 +575,7 @@ export function respond(path) {
 	if (nodeMatch) return { disk: nodeDisk, images: [], volumes: [] }[nodeMatch[1]];
 	return {
 		'auth/me': me,
+		branding: { title: null, logo_url: null },
 		stacks,
 		'stacks-health': health,
 		unmanaged: [],

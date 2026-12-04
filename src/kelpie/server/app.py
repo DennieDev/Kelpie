@@ -54,6 +54,7 @@ from kelpie.server.api import (
     stacks,
     webhooks,
 )
+from kelpie.server.api import branding as branding_api
 from kelpie.server.api import containers as containers_api
 from kelpie.server.api import endpoints as endpoints_api
 from kelpie.server.api import live as live_api
@@ -301,6 +302,7 @@ def create_app(
 
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(branding_api.router)
     app.include_router(tokens_api.router)
     app.include_router(access_api.router)
     app.include_router(cluster.router)

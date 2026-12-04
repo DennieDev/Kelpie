@@ -409,6 +409,12 @@ export interface ConflictBody {
 	conflicts: FileConflict[];
 }
 
+export interface Branding {
+	// null means Kelpie's own.
+	title: string | null;
+	logo_url: string | null;
+}
+
 export interface FileChange {
 	path: string;
 	before: string | null;

@@ -57,6 +57,7 @@ export default defineConfig({
 						'operations/node-usage',
 						'operations/access',
 						'operations/notifications',
+						'operations/branding',
 						'operations/webhooks',
 						'operations/keys-and-backups',
 						'operations/upgrading',

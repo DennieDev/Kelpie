@@ -30,7 +30,8 @@
 		undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
 		sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
 		moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
-		monitor: 'M3 5h18v11H3zM8 20h8M12 16v4'
+		monitor: 'M3 5h18v11H3zM8 20h8M12 16v4',
+		image: 'M4 4h16v16H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01'
 	} as const;
 
 	export type IconName = keyof typeof paths;
