@@ -59,8 +59,13 @@
 		topics: ['image_scans'],
 		match: onStack(() => id)
 	});
+	// Services often share an image, so count each critical vulnerability once.
 	const severe = $derived(
-		(scans.data?.services ?? []).reduce((n, s) => n + s.counts.critical, 0)
+		new Set(
+			(scans.data?.services ?? []).flatMap((s) =>
+				(s.findings ?? []).filter((f) => f.severity === 'critical').map((f) => f.id)
+			)
+		).size
 	);
 	let scanQueued = $state(false);
 	$effect(() => {
