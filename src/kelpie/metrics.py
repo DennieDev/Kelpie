@@ -253,6 +253,11 @@ class Metrics:
                 "used": fs.used,
                 "free": fs.free,
             },
+            fields=[
+                ("Host", _label(host)),
+                ("Used", f"{fs.percent:.0f}%"),
+                ("Free", _size(fs.free)),
+            ],
         )
 
     async def _raise(self, db: AsyncSession, host: _Host, fs: FilesystemUsage) -> None:

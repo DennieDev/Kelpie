@@ -25,7 +25,7 @@ from kelpie.models import (
     StackType,
 )
 from kelpie.notifications import Event, Notifier
-from kelpie.updates.checker import UpdateEvent
+from kelpie.updates.checker import UpdateEvent, short_ref
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +53,12 @@ def update_event(update: UpdateEvent) -> Event | None:
                 "candidate": update.candidate,
                 "error": update.error,
             },
+            fields=[
+                ("Service", update.service),
+                ("Image", update.current or ""),
+                ("New", short_ref(update.candidate) if update.candidate else ""),
+            ],
+            preformatted=True,
         )
     found = UPDATE_EVENTS.get(update.action_taken)
     if found is None:
@@ -74,6 +80,17 @@ def update_event(update: UpdateEvent) -> Event | None:
             "candidate": update.candidate,
             "ref": update.action_ref,
         },
+        fields=[
+            ("Service", update.service),
+            ("Image", update.current or ""),
+            ("New", short_ref(update.candidate or "")),
+            (
+                "Pull request" if update.action_taken == "pr_opened" else "Commit",
+                (update.action_ref or "")
+                if update.action_taken == "pr_opened"
+                else (update.action_ref or "")[:10],
+            ),
+        ],
     )
 
 
@@ -146,6 +163,7 @@ class Monitor:
                                 stack_name=stack.name,
                                 link=f"/stacks/{stack.id}",
                                 data={"differences": drift},
+                                preformatted=True,
                             )
                         )
                     stack.drift = drift

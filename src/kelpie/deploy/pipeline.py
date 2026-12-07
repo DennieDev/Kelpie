@@ -197,6 +197,8 @@ class Pipeline:
                     "commit": deployment.revision.commit,
                     "trigger": deployment.trigger,
                 },
+                fields=[("Trigger", deployment.trigger)],
+                preformatted=kind == EventType.DEPLOY_FAILED,
             )
         )
 

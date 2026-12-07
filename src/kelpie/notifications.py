@@ -22,6 +22,7 @@ from sqlalchemy.orm import selectinload
 from kelpie.config import Settings
 from kelpie.crypto import Cipher
 from kelpie.models import (
+    Branding,
     ChannelKind,
     EventType,
     NotificationChannel,
@@ -31,8 +32,31 @@ from kelpie.models import (
 log = logging.getLogger(__name__)
 
 
-# Discord rejects messages longer than this.
-DISCORD_LIMIT = 2000
+# Discord embed limits.
+DISCORD_DESCRIPTION = 4096
+DISCORD_TITLE = 256
+DISCORD_FIELD = 1024
+# Slack section text limit.
+SLACK_TEXT = 3000
+
+RED, ORANGE, BLUE, GREEN = 0xD9363E, 0xE8912D, 0x3B82F6, 0x2EA44F
+
+COLORS = {
+    EventType.DEPLOY_SUCCEEDED: GREEN,
+    EventType.DEPLOY_FAILED: RED,
+    EventType.APPROVAL_NEEDED: BLUE,
+    EventType.DRIFT: ORANGE,
+    EventType.UPDATE_AVAILABLE: BLUE,
+    EventType.UPDATE_COMMITTED: GREEN,
+    EventType.UPDATE_PR: BLUE,
+    EventType.UPDATE_FAILED: RED,
+    EventType.NODE_DOWN: RED,
+    EventType.AGENT_UNREACHABLE: RED,
+    EventType.ENDPOINT_DOWN: RED,
+    EventType.DISK_FULL: RED,
+    EventType.DISK_RECOVERED: GREEN,
+    EventType.FORGE_TOKEN: ORANGE,
+}
 
 
 class DeliveryError(Exception):
@@ -50,10 +74,32 @@ class Event:
     link: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # Shown as labelled values in chat messages.
+    fields: list[tuple[str, str]] = field(default_factory=list)
+    # Command output or a list of differences, shown in a code block.
+    preformatted: bool = False
 
 
 def _sign(secret: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "\u2026"
+
+
+def _body(event: Event, limit: int) -> str:
+    if not event.text:
+        return ""
+    if event.preformatted:
+        text = event.text.replace("```", "` ` `")
+        return "```\n" + _clip(text, limit - 8) + "\n```"
+    return _clip(event.text, limit)
+
+
+def _fields(event: Event) -> list[tuple[str, str]]:
+    fields = [("Stack", event.stack_name)] if event.stack_name else []
+    return fields + [(k, v) for k, v in event.fields if v]
 
 
 class Notifier:
@@ -79,6 +125,19 @@ class Notifier:
     async def drain(self) -> None:
         while self._pending:
             await asyncio.gather(*list(self._pending), return_exceptions=True)
+
+    async def _name(self) -> str:
+        try:
+            async with self.sessionmaker() as db:
+                branding = await db.get(Branding, 1)
+        except Exception:
+            log.exception("Reading the branding failed")
+            return "Kelpie"
+        return (branding.title if branding else None) or "Kelpie"
+
+    def _web_link(self, event: Event) -> str | None:
+        link = self._link(event)
+        return link if link and link.startswith("http") else None
 
     def _link(self, event: Event) -> str | None:
         if not event.link:
@@ -168,17 +227,57 @@ class Notifier:
         await self._post(url, body, headers)
 
     async def _slack(self, url: str, event: Event) -> None:
-        link = self._link(event)
-        title = f"<{link}|{event.title}>" if link and link.startswith("http") else event.title
-        text = f"*{title}*" + (f"\n{event.text}" if event.text else "")
-        await self._post(url, json.dumps({"text": text}).encode(), {})
+        link = self._web_link(event)
+        title = f"<{link}|{event.title}>" if link else event.title
+        blocks: list[dict[str, Any]] = [
+            {"type": "section", "text": {"type": "mrkdwn", "text": _clip(f"*{title}*", SLACK_TEXT)}}
+        ]
+        if body := _body(event, SLACK_TEXT):
+            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": body}})
+        if fields := _fields(event):
+            blocks.append(
+                {
+                    "type": "section",
+                    "fields": [
+                        {"type": "mrkdwn", "text": _clip(f"*{k}*\n{v}", 2000)}
+                        for k, v in fields[:10]
+                    ],
+                }
+            )
+        stamp = int(event.at.timestamp())
+        when = f"<!date^{stamp}^{{date_short_pretty}} {{time}}|{event.at:%Y-%m-%d %H:%M} UTC>"
+        blocks.append(
+            {
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": f"{await self._name()} · {when}"}],
+            }
+        )
+        payload = {
+            # Used in notifications and by clients that can't show blocks.
+            "text": event.title,
+            "attachments": [{"color": f"#{COLORS.get(event.type, BLUE):06x}", "blocks": blocks}],
+        }
+        await self._post(url, json.dumps(payload).encode(), {})
 
     async def _discord(self, url: str, event: Event) -> None:
-        link = self._link(event)
-        title = f"[{event.title}](<{link}>)" if link and link.startswith("http") else event.title
-        text = f"**{title}**" + (f"\n{event.text}" if event.text else "")
-        body = {"content": text[:DISCORD_LIMIT], "allowed_mentions": {"parse": []}}
-        await self._post(url, json.dumps(body).encode(), {})
+        name = await self._name()
+        embed: dict[str, Any] = {
+            "title": _clip(event.title, DISCORD_TITLE),
+            "color": COLORS.get(event.type, BLUE),
+            "timestamp": event.at.isoformat(),
+            "footer": {"text": name},
+        }
+        if link := self._web_link(event):
+            embed["url"] = link
+        if body := _body(event, DISCORD_DESCRIPTION):
+            embed["description"] = body
+        if fields := _fields(event):
+            embed["fields"] = [
+                {"name": k, "value": _clip(v, DISCORD_FIELD), "inline": True}
+                for k, v in fields[:25]
+            ]
+        payload = {"username": name, "embeds": [embed], "allowed_mentions": {"parse": []}}
+        await self._post(url, json.dumps(payload).encode(), {})
 
     async def _email(self, channel: NotificationChannel, event: Event) -> None:
         settings = self.settings

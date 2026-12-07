@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from kelpie.deploy.drift import snapshot
 from kelpie.models import (
+    Branding,
     Deployment,
     DeploymentStatus,
     EventType,
@@ -144,7 +145,35 @@ async def test_subscriptions_filter_by_event_and_stack(env: Env) -> None:
     await env.notifier.drain()
 
     [body] = env.endpoints.bodies(SLACK)
-    assert body["text"].startswith("*<https://kelpie.example.com/deployments/1|Deploying")
+    assert body["text"] == "Deploying shop failed"
+
+
+async def test_slack(env: Env) -> None:
+    await env.channel(name="chat", kind="slack", url=SLACK, subscriptions=[{"event": "*"}])
+    env.notifier.emit(
+        Event(
+            EventType.DEPLOY_FAILED,
+            "Deploying shop failed",
+            "boom",
+            stack_name="shop",
+            link="/deployments/1",
+            fields=[("Trigger", "git"), ("Empty", "")],
+            preformatted=True,
+        )
+    )
+    await env.notifier.drain()
+
+    [body] = env.endpoints.bodies(SLACK)
+    [attachment] = body["attachments"]
+    assert attachment["color"] == "#d9363e"
+    title, text, fields, context = attachment["blocks"]
+    assert (
+        title["text"]["text"]
+        == "*<https://kelpie.example.com/deployments/1|Deploying shop failed>*"
+    )
+    assert text["text"]["text"] == "```\nboom\n```"
+    assert [f["text"] for f in fields["fields"]] == ["*Stack*\nshop", "*Trigger*\ngit"]
+    assert context["elements"][0]["text"].startswith("Kelpie · <!date^")
 
 
 async def test_discord(env: Env) -> None:
@@ -153,10 +182,44 @@ async def test_discord(env: Env) -> None:
     await env.notifier.drain()
 
     [body] = env.endpoints.bodies(DISCORD)
-    assert body["content"] == (
-        "**[Deploying shop failed](<https://kelpie.example.com/deployments/1>)**\nboom"
-    )
+    [embed] = body["embeds"]
+    assert embed["title"] == "Deploying shop failed"
+    assert embed["url"] == "https://kelpie.example.com/deployments/1"
+    assert embed["description"] == "boom"
+    assert embed["color"] == 0xD9363E
+    assert embed["footer"] == {"text": "Kelpie"}
+    assert "fields" not in embed
+    assert body["username"] == "Kelpie"
     assert body["allowed_mentions"] == {"parse": []}
+
+
+async def test_discord_uses_branding_and_clips(env: Env) -> None:
+    async with env.app.state.sessionmaker() as db:
+        db.add(Branding(id=1, title="Acme Ops"))
+        await db.commit()
+    await env.channel(name="chat", kind="discord", url=DISCORD, subscriptions=[{"event": "*"}])
+    env.notifier.emit(
+        Event(
+            EventType.DISK_RECOVERED,
+            "x" * 300,
+            "y" * 5000,
+            stack_name="shop",
+            fields=[("Host", "n1")],
+        )
+    )
+    await env.notifier.drain()
+
+    [body] = env.endpoints.bodies(DISCORD)
+    [embed] = body["embeds"]
+    assert body["username"] == "Acme Ops"
+    assert embed["color"] == 0x2EA44F
+    assert len(embed["title"]) == 256
+    assert len(embed["description"]) == 4096
+    assert "url" not in embed
+    assert embed["fields"] == [
+        {"name": "Stack", "value": "shop", "inline": True},
+        {"name": "Host", "value": "n1", "inline": True},
+    ]
 
 
 async def test_failures_are_recorded(env: Env) -> None:
@@ -307,8 +370,8 @@ async def test_approvals_are_announced_once(env: Env) -> None:
     await monitor.announce_approvals()
     await env.notifier.drain()
     [body] = env.endpoints.bodies(SLACK)
-    assert "shop is waiting for approval" in body["text"]
-    assert "Bump api" in body["text"]
+    assert body["text"] == "shop is waiting for approval"
+    assert "Bump api" in json.dumps(body["attachments"])
     async with env.app.state.sessionmaker() as db:
         assert (await db.scalar(select(Deployment))).approval_notified  # type: ignore[union-attr]
 

@@ -52,7 +52,13 @@ Create an incoming webhook in Slack and add its URL as a Slack channel.
 ## Discord
 
 In the Discord channel's settings, under Integrations, create a webhook and add its URL as a
-Discord channel. Messages never ping anyone.
+Discord channel. Messages never ping anyone, and are posted under the name set in
+[Branding](/operations/branding/).
+
+Slack and Discord messages are coloured by event: red for failures and outages, orange for drift
+and forge tokens, blue for approvals and available updates, green for successful deploys,
+committed updates, and recovered disks. The title links to the page in Kelpie when
+`KELPIE_PUBLIC_URL` is set.
 
 ## Email
 

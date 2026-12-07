@@ -78,6 +78,7 @@ def warning(repo: Repository, now: datetime) -> Event | None:
             "repository": repo.name,
             "expires_at": repo.forge_token_expires_at and repo.forge_token_expires_at.isoformat(),
         },
+        fields=[("Repository", repo.name)],
     )
 
 

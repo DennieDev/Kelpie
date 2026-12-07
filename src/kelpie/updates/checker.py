@@ -79,7 +79,7 @@ class UpdateEvent:
 EventHook = Callable[[UpdateEvent], Awaitable[None]]
 
 
-def _label(ref: str) -> str:
+def short_ref(ref: str) -> str:
     """Short form for commit messages: the tag, plus a digest prefix when pinned."""
     try:
         parsed = parse_reference(ref)
@@ -369,7 +369,7 @@ class UpdateChecker:
     def _message(self, stack: Stack, findings: list[Finding]) -> str:
         if len(findings) == 1:
             f = findings[0]
-            return f"Update {f.service} in {stack.name} to {_label(f.candidate or '')}"
+            return f"Update {f.service} in {stack.name} to {short_ref(f.candidate or '')}"
         lines = [f"{f.service}: {f.current} -> {f.candidate}" for f in findings]
         return f"Update images in {stack.name}\n\n" + "\n".join(lines)
 
@@ -415,7 +415,7 @@ class UpdateChecker:
         text: str,
         f: Finding,
     ) -> None:
-        label = _label(f.candidate or "")
+        label = short_ref(f.candidate or "")
         try:
             result = await self.editor.save_as(
                 stack,
