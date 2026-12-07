@@ -136,8 +136,10 @@ async def test_rollback_sends_nothing(
 async def test_deployment_progress_carries_the_stack(
     maker: async_sessionmaker[AsyncSession], hub: EventHub
 ) -> None:
-    stack = await _stack(maker)
     with hub.subscribe() as queue:
+        # Wait for the setup's own notification so it can't arrive later and look like ours.
+        stack = await _stack(maker)
+        assert "stacks" in {c.topic for c in await _received(queue)}
         async with maker() as db:
             revision = Revision(
                 stack_id=stack.id, commit="a" * 40, tree="b" * 40, committed_at=datetime.now(UTC)
