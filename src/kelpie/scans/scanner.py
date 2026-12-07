@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -170,7 +171,8 @@ class Scanner:
                 select(ImageScan).where(ImageScan.image.in_([r.scan_image for r in rows]))
             )
         }
-        lines: list[str] = []
+        # One entry per vulnerability, however many packages and services it turns up in.
+        new: dict[str, dict[str, Any]] = {}
         per_service: list[tuple[str, str]] = []
         for row in rows:
             found = scans.get(row.scan_image)
@@ -178,18 +180,34 @@ class Scanner:
                 continue
             severe = [f for f in found.findings if f["severity"] in self.notify_levels]
             ids = sorted({f["id"] for f in severe})
-            new = [f for f in severe if f["id"] not in set(row.notified)]
+            fresh = [f for f in severe if f["id"] not in set(row.notified)]
             if ids != row.notified:
                 row.notified = ids
-            if not new:
+            if not fresh:
                 continue
-            per_service.append((row.service, str(len({f["id"] for f in new}))))
-            for f in new:
-                fixed = f" (fixed in {f['fixed']})" if f.get("fixed") else ""
-                lines.append(f"{f['id']} {f['severity']}: {f['package']} {f['installed']}{fixed}")
+            per_service.append((row.service, str(len({f["id"] for f in fresh}))))
+            for f in fresh:
+                entry = new.setdefault(
+                    f["id"],
+                    {
+                        "id": f["id"],
+                        "severity": f["severity"],
+                        "packages": {},
+                        "fixed": set(),
+                        "services": set(),
+                    },
+                )
+                entry["packages"][f["package"]] = f["installed"]
+                if f.get("fixed"):
+                    entry["fixed"].add(f["fixed"])
+                entry["services"].add(row.service)
         await db.commit()
-        if not per_service or self.notify is None:
+        if not new or self.notify is None:
             return
+        several = len(per_service) > 1
+        order = {s: i for i, s in enumerate(SEVERITIES)}
+        entries = sorted(new.values(), key=lambda e: (order[e["severity"]], e["id"]))
+        lines = [_line(e, several) for e in entries]
         count = len(lines)
         noun = "vulnerability" if count == 1 else "vulnerabilities"
         shown = lines[:MAX_LISTED] + (
@@ -203,8 +221,35 @@ class Scanner:
                 stack_id=stack.id,
                 stack_name=stack.name,
                 link=f"/stacks/{stack.id}?tab=vulnerabilities",
-                data={"services": dict(per_service), "findings": lines},
+                data={
+                    "services": dict(per_service),
+                    "vulnerabilities": [
+                        {
+                            "id": e["id"],
+                            "severity": e["severity"],
+                            "packages": e["packages"],
+                            "fixed": sorted(e["fixed"]),
+                            "services": sorted(e["services"]),
+                        }
+                        for e in entries
+                    ],
+                },
                 fields=per_service,
                 preformatted=True,
             )
         )
+
+
+def _line(entry: dict[str, Any], with_services: bool) -> str:
+    """`CVE-1 critical: curl, libcurl 7.80.0 (fixed in 7.81.0) in api, web`"""
+    packages: dict[str, str] = entry["packages"]
+    versions = set(packages.values())
+    if len(versions) == 1:
+        what = f"{', '.join(sorted(packages))} {versions.pop()}"
+    else:
+        what = ", ".join(f"{name} {version}" for name, version in sorted(packages.items()))
+    if entry["fixed"]:
+        what += f" (fixed in {', '.join(sorted(entry['fixed']))})"
+    if with_services:
+        what += f" in {', '.join(sorted(entry['services']))}"
+    return f"{entry['id']} {entry['severity']}: {what}"

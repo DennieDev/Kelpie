@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import copy
 import json
 import sys
 from collections.abc import AsyncIterator
@@ -17,7 +18,7 @@ from kelpie.scans.scanner import Scanner
 from kelpie.scans.trivy import parse
 from kelpie.server.app import create_app
 from tests.conftest import client_for, make_settings
-from tests.fakes import FakeReader
+from tests.fakes import SERVICE_WEB, FakeReader
 
 PASSWORD = "correct horse battery"
 WEB = "nginx:1.29@sha256:abc"
@@ -245,3 +246,26 @@ async def test_scanning_off_without_trivy(clean_db: str) -> None:
             "reason": "/nonexistent/trivy is not installed.",
             "services": [],
         }
+
+
+@pytest.mark.postgres
+async def test_announcement_lists_each_vulnerability_once(env: Env) -> None:
+    api = copy.deepcopy(SERVICE_WEB)
+    api["ID"], api["Spec"]["Name"] = "svc-api", "shop_api"
+    env.reader.service_list = [SERVICE_WEB, api]
+    env.trivy.set(
+        WEB,
+        report(
+            vuln("CVE-7", "CRITICAL", package="curl"),
+            vuln("CVE-7", "CRITICAL", package="libcurl"),
+            vuln("CVE-8", "HIGH"),
+        ),
+    )
+    await env.scan()
+
+    assert len(env.trivy.calls()) == 1
+    [notice] = env.notices()
+    assert notice["title"] == "1 new vulnerability in shop"
+    assert notice["text"] == "CVE-7 critical: curl, libcurl 3.0.1 (fixed in 3.0.2) in api, web"
+    assert notice["data"]["services"] == {"api": "1", "web": "1"}
+    assert notice["data"]["vulnerabilities"][0]["packages"] == {"curl": "3.0.1", "libcurl": "3.0.1"}
