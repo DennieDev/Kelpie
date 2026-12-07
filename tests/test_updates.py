@@ -273,8 +273,10 @@ async def test_failed_action_is_retried(make_env: Any) -> None:
     api = (await env.check(stack))["api"]
     assert api.action_taken == "failed"
     assert "forge token" in (api.error or "")
-    assert env.events == []
+    assert [(e.action_taken, e.candidate) for e in env.events] == [("failed", f"{IMAGE}:1.1.0")]
+    assert "forge token" in (env.events[0].error or "")
     assert (await env.check(stack))["api"].action_taken == "failed"
+    assert len(env.events) == 1
 
 
 async def test_problems_are_recorded(make_env: Any) -> None:
@@ -298,6 +300,13 @@ async def test_problems_are_recorded(make_env: Any) -> None:
     assert found["bad"].status == "error"
     assert "allow" in (found["bad"].error or "")
     assert found["paused"].status == "disabled"
+    assert sorted((e.service, e.action_taken) for e in env.events) == [
+        ("api", "error"),
+        ("bad", "error"),
+    ]
+
+    await env.check(stack)
+    assert len(env.events) == 2
 
 
 async def test_preflight_checks_images(registry: FakeRegistry) -> None:

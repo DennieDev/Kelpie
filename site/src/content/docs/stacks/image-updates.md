@@ -52,6 +52,9 @@ Kelpie acts on each new image once. A later check that finds the same image does
 a pull request, or notify again. If the action failed, the next check tries again. Services set to
 `commit` that update in the same check share one commit.
 
+A failed check or action sends the `update.failed` [notification](/operations/notifications/),
+once per error.
+
 ## What happens next
 
 Updates go through git like every other change. A commit or merged pull request creates a

@@ -214,6 +214,12 @@ async def test_update_events() -> None:
     assert "api:1.0 -> api:1.1" in found.text
     base.action_taken = "recorded"
     assert update_event(base) is None
+    base.action_taken, base.error = "error", "Tag not found."
+    found = update_event(base)
+    assert found is not None
+    assert found.type == EventType.UPDATE_FAILED
+    assert found.title == "Image check for shop/api failed"
+    assert found.text == "Tag not found."
 
 
 async def test_drift_is_detected_once(env: Env) -> None:

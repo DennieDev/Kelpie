@@ -19,7 +19,8 @@
 		{ value: 'drift.detected', label: 'Drift detected' },
 		{ value: 'update.available', label: 'Image update available' },
 		{ value: 'update.committed', label: 'Image update committed' },
-		{ value: 'update.pr_opened', label: 'Image update PR opened' }
+		{ value: 'update.pr_opened', label: 'Image update PR opened' },
+		{ value: 'update.failed', label: 'Image update check or action failed' }
 	];
 	const clusterEvents: { value: string; label: string }[] = [
 		{ value: 'node.down', label: 'Node down' },

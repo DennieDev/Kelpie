@@ -55,19 +55,25 @@ class Finding:
     action_taken: str | None = None
     action_ref: str | None = None
     seen: str | None = None
+    # Failures that the next check is expected to clear up, so they aren't announced.
+    transient: bool = False
 
 
 @dataclass
 class UpdateEvent:
-    """A newly found update and what Kelpie did about it."""
+    """A newly found update and what Kelpie did about it, or a check or action that failed.
+
+    `action_taken` is `error` when the check itself failed.
+    """
 
     stack_id: uuid.UUID
     stack_name: str
     service: str
     current: str | None
-    candidate: str
+    candidate: str | None
     action_taken: str
     action_ref: str | None
+    error: str | None = None
 
 
 EventHook = Callable[[UpdateEvent], Awaitable[None]]
@@ -267,6 +273,13 @@ class UpdateChecker:
         ]
         await self._act(db, stack, tip, compose_file, text, new)
         acted = {id(f) for f in new}
+        failures = [
+            f
+            for f in findings
+            if (f.status == ERROR or (id(f) in acted and f.action_taken == "failed"))
+            and not f.transient
+            and (f.service not in previous or previous[f.service].error != f.error)
+        ]
 
         now = datetime.now(UTC)
         await db.execute(
@@ -294,22 +307,38 @@ class UpdateChecker:
             rows.append(row)
         await db.commit()
 
-        for f in new:
-            if f.action_taken and f.action_taken != "failed" and f.candidate:
-                event = UpdateEvent(
-                    stack.id,
-                    stack.name,
-                    f.service,
-                    f.current,
-                    f.candidate,
-                    f.action_taken,
-                    f.action_ref,
-                )
-                for hook in self.hooks:
-                    try:
-                        await hook(event)
-                    except Exception:
-                        log.exception("Update hook failed for %s/%s", stack.name, f.service)
+        events = [
+            UpdateEvent(
+                stack.id,
+                stack.name,
+                f.service,
+                f.current,
+                f.candidate,
+                f.action_taken,
+                f.action_ref,
+            )
+            for f in new
+            if f.action_taken and f.action_taken != "failed" and f.candidate
+        ]
+        events += [
+            UpdateEvent(
+                stack.id,
+                stack.name,
+                f.service,
+                f.current,
+                f.candidate,
+                "failed" if f.status == AVAILABLE else "error",
+                None,
+                f.error,
+            )
+            for f in failures
+        ]
+        for event in events:
+            for hook in self.hooks:
+                try:
+                    await hook(event)
+                except Exception:
+                    log.exception("Update hook failed for %s/%s", stack.name, event.service)
         return rows
 
     async def _act(
@@ -419,3 +448,4 @@ class UpdateChecker:
             message = "The stack changed in git during the check; trying again next time."
         for f in findings:
             f.action_taken, f.error = "failed", message[:2000]
+            f.transient = isinstance(exc, EditConflict)

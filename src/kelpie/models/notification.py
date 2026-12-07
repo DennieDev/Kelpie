@@ -24,6 +24,7 @@ class EventType(StrEnum):
     UPDATE_AVAILABLE = "update.available"
     UPDATE_COMMITTED = "update.committed"
     UPDATE_PR = "update.pr_opened"
+    UPDATE_FAILED = "update.failed"
     NODE_DOWN = "node.down"
     AGENT_UNREACHABLE = "agent.unreachable"
     ENDPOINT_DOWN = "endpoint.disconnected"
@@ -43,6 +44,7 @@ STACK_EVENTS = frozenset(
         EventType.UPDATE_AVAILABLE,
         EventType.UPDATE_COMMITTED,
         EventType.UPDATE_PR,
+        EventType.UPDATE_FAILED,
     }
 )
 

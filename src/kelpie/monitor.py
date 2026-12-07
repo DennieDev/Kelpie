@@ -38,6 +38,22 @@ UPDATE_EVENTS = {
 
 def update_event(update: UpdateEvent) -> Event | None:
     """The notification for an update result; `recorded` (action: none) stays quiet."""
+    if update.action_taken in ("failed", "error"):
+        what = "update" if update.action_taken == "failed" else "check"
+        return Event(
+            EventType.UPDATE_FAILED,
+            f"Image {what} for {update.stack_name}/{update.service} failed",
+            update.error or "",
+            stack_id=update.stack_id,
+            stack_name=update.stack_name,
+            link=f"/stacks/{update.stack_id}",
+            data={
+                "service": update.service,
+                "current": update.current,
+                "candidate": update.candidate,
+                "error": update.error,
+            },
+        )
     found = UPDATE_EVENTS.get(update.action_taken)
     if found is None:
         return None
