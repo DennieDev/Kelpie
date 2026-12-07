@@ -162,6 +162,7 @@ class FakeReader:
         self.container_list: list[Obj] = []
         # Inspect output by container ID; falls back to the list entry.
         self.container_inspect: dict[str, Obj] = {}
+        self.image_inspect: dict[str, Obj] = {}
         self.task_list: list[Obj] = TASKS
         self.network_list: list[Obj] = NETWORKS
         self.secret_list: list[Obj] = SECRETS
@@ -203,6 +204,12 @@ class FakeReader:
             if c.get("Id") == container_id:
                 return c
         raise NotFound(container_id)
+
+    async def image(self, image_id: str) -> Obj:
+        self._check()
+        if image_id in self.image_inspect:
+            return self.image_inspect[image_id]
+        raise NotFound(image_id)
 
     async def service(self, service_id: str) -> Obj:
         self._check()

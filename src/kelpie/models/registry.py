@@ -44,5 +44,8 @@ class ImageCheck(Base):
     acted_on_ref: Mapped[str | None] = mapped_column(String(500))
     # Commit SHA or pull request URL.
     action_ref: Mapped[str | None] = mapped_column(String(500))
+    # For an unpinned digest-mode image: the digest last seen running, or the tag's digest at the
+    # first check if nothing was running. Compared with when the running digest can't be read.
+    seen_digest: Mapped[str | None] = mapped_column(String(100))
 
     stack: Mapped[Stack] = relationship()

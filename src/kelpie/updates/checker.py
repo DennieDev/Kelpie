@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from kelpie.auth.access import record
-from kelpie.docker.client import ClusterReader, DockerUnavailable, NotSwarmManager
+from kelpie.docker.client import ClusterReader, DockerUnavailable, NotFound, NotSwarmManager
 from kelpie.docker.views import STACK_LABEL
 from kelpie.edge.hub import EndpointOffline, Target
 from kelpie.git import Identity
@@ -35,6 +35,9 @@ from kelpie.updates.rewrite import RewriteError, replace_image
 
 log = logging.getLogger(__name__)
 
+COMPOSE_PROJECT = "com.docker.compose.project"
+COMPOSE_SERVICE = "com.docker.compose.service"
+
 CURRENT = "current"
 AVAILABLE = "available"
 ERROR = "error"
@@ -51,6 +54,7 @@ class Finding:
     error: str | None = None
     action_taken: str | None = None
     action_ref: str | None = None
+    seen: str | None = None
 
 
 @dataclass
@@ -105,7 +109,7 @@ class UpdateChecker:
         self.author = author
         self.hooks: list[EventHook] = []
 
-    async def _running_digests(self, stack: Stack) -> dict[str, str]:
+    async def _running_digests(self, stack: Stack, policies: list[ServicePolicy]) -> dict[str, str]:
         if self.targets is None:
             reader = self.reader()
         else:
@@ -113,9 +117,11 @@ class UpdateChecker:
                 reader = self.targets(stack.endpoint_id).reader
             except EndpointOffline:
                 return {}
-        if reader is None or stack.type != StackType.SWARM:
+        if reader is None:
             return {}
         try:
+            if stack.type == StackType.COMPOSE:
+                return await self._container_digests(reader, stack, policies)
             services = await reader.services(label=f"{STACK_LABEL}={stack.name}")
         except (DockerUnavailable, NotSwarmManager):
             return {}
@@ -127,6 +133,45 @@ class UpdateChecker:
             image = str(spec.get("TaskTemplate", {}).get("ContainerSpec", {}).get("Image", ""))
             if name.startswith(prefix) and "@" in image:
                 result[name.removeprefix(prefix)] = image.rsplit("@", 1)[1]
+        return result
+
+    async def _container_digests(
+        self, reader: ClusterReader, stack: Stack, policies: list[ServicePolicy]
+    ) -> dict[str, str]:
+        """Digests of the images compose containers run, read from the local image's RepoDigests."""
+        wanted: dict[str, Reference] = {}
+        for p in policies:
+            if p.image is None:
+                continue
+            try:
+                parsed = parse_reference(p.image)
+            except InvalidReference:
+                continue
+            if parsed.digest is None:
+                wanted[p.service] = parsed
+        if not wanted:
+            return {}
+        result: dict[str, str] = {}
+        for container in await reader.containers(f"{COMPOSE_PROJECT}={stack.name}"):
+            service = str(container.get("Labels", {}).get(COMPOSE_SERVICE, ""))
+            ref = wanted.get(service)
+            if ref is None or service in result or container.get("State") != "running":
+                continue
+            try:
+                image = await reader.image(str(container.get("ImageID", "")))
+            except NotFound:
+                continue
+            for repo_digest in image.get("RepoDigests") or []:
+                try:
+                    found = parse_reference(repo_digest)
+                except InvalidReference:
+                    continue
+                if found.digest and (found.registry, found.repository) == (
+                    ref.registry,
+                    ref.repository,
+                ):
+                    result[service] = found.digest
+                    break
         return result
 
     async def _evaluate(self, entry: ServicePolicy, running: str | None) -> Finding:
@@ -146,12 +191,12 @@ class UpdateChecker:
         except InvalidReference as exc:
             finding.status, finding.error = ERROR, str(exc)
             return finding
+        candidate: Reference | None
         try:
-            candidate = await (
-                self._newer_version(ref, policy)
-                if policy.mode == Mode.VERSION
-                else self._newer_digest(ref, running)
-            )
+            if policy.mode == Mode.VERSION:
+                candidate = await self._newer_version(ref, policy)
+            else:
+                candidate, finding.seen = await self._newer_digest(ref, running)
         except (RegistryError, ValueError) as exc:
             finding.status, finding.error = ERROR, str(exc)
             return finding
@@ -169,12 +214,18 @@ class UpdateChecker:
         digest = await self.registry.digest(ref, tag) if ref.digest else None
         return ref.with_tag(tag, digest)
 
-    async def _newer_digest(self, ref: Reference, running: str | None) -> Reference | None:
+    async def _newer_digest(
+        self, ref: Reference, running: str | None
+    ) -> tuple[Reference | None, str | None]:
+        """The newer image, if any, and the digest to remember for an unpinned image."""
         latest = await self.registry.digest(ref)
         if latest is None:
             raise ValueError(f"{ref.repository}:{ref.tag} doesn't exist on {ref.registry}.")
-        known = ref.digest or running
-        return None if known == latest else ref.with_digest(latest)
+        if ref.digest:
+            return (None if ref.digest == latest else ref.with_digest(latest)), None
+        # Nothing to compare with yet: take the tag as it is now as the starting point.
+        known = running or latest
+        return (None if known == latest else ref.with_digest(latest)), known
 
     async def check(self, stack_id: uuid.UUID) -> list[ImageCheck]:
         """Check one stack now. Returns the stored results, or nothing if another check runs."""
@@ -203,8 +254,11 @@ class UpdateChecker:
             log.warning("Update check of %s failed: %s", stack.name, exc)
             return list(previous.values())
 
-        running = await self._running_digests(stack)
-        findings = [await self._evaluate(p, running.get(p.service)) for p in policies]
+        running = await self._running_digests(stack, policies)
+        findings = []
+        for p in policies:
+            seen = previous[p.service].seen_digest if p.service in previous else None
+            findings.append(await self._evaluate(p, running.get(p.service) or seen))
         new = [
             f
             for f in findings
@@ -230,6 +284,7 @@ class UpdateChecker:
             row.error = f.error
             row.policy = f.policy.policy.model_dump(mode="json") if f.policy.policy else {}
             row.checked_at = now
+            row.seen_digest = f.seen
             if id(f) in acted:
                 row.action_taken = f.action_taken
                 row.action_ref = f.action_ref

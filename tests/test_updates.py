@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import selectinload
 
@@ -185,6 +185,62 @@ async def test_digest_mode_pins_new_digest(make_env: Any) -> None:
     assert api.candidate_ref == f"{IMAGE}:1.0.0@{new}"
     assert f"image: {IMAGE}:1.0.0@{new}  # keep" in env.origin.show("stacks/api/compose.yaml")
     assert (await env.check(stack))["api"].status == "current"
+
+
+async def test_digest_mode_without_running_digest_starts_from_the_tag(make_env: Any) -> None:
+    env: Env = make_env(compose("{mode: digest, action: notify}"))
+    stack = await env.setup()
+
+    api = (await env.check(stack))["api"]
+    assert api.status == "current"
+    assert api.seen_digest == digest_of("acme/api:1.0.0")
+    assert env.events == []
+
+    env.registry.push("acme/api", "1.0.0", content="rebuilt")
+    env.checker.registry.clear_cache()
+    api = (await env.check(stack))["api"]
+    assert api.status == "available"
+    assert api.candidate_ref == f"{IMAGE}:1.0.0@{digest_of('rebuilt')}"
+    assert [e.action_taken for e in env.events] == ["notified"]
+
+    await env.check(stack)
+    assert len(env.events) == 1
+
+
+async def test_digest_mode_reads_compose_containers(make_env: Any) -> None:
+    env: Env = make_env(compose("{mode: digest, action: notify}"))
+    stack = await env.setup()
+    async with env.maker() as db:
+        await db.execute(update(Stack).values(type=StackType.COMPOSE))
+        await db.commit()
+    reader = FakeReader()
+    reader.container_list = [
+        {
+            "Id": "c1",
+            "State": "running",
+            "ImageID": "sha256:local",
+            "Labels": {"com.docker.compose.project": "api", "com.docker.compose.service": "api"},
+        }
+    ]
+    reader.image_inspect = {
+        "sha256:local": {
+            "RepoDigests": [
+                f"registry.example.com/other@{digest_of('x')}",
+                f"{IMAGE}@{digest_of('old build')}",
+            ]
+        }
+    }
+    env.checker.reader = lambda: reader
+
+    api = (await env.check(stack))["api"]
+    assert api.status == "available"
+    assert api.candidate_ref == f"{IMAGE}:1.0.0@{digest_of('acme/api:1.0.0')}"
+    assert api.seen_digest == digest_of("old build")
+
+    reader.image_inspect["sha256:local"]["RepoDigests"] = [f"{IMAGE}@{digest_of('acme/api:1.0.0')}"]
+    api = (await env.check(stack))["api"]
+    assert api.status == "current"
+    assert api.seen_digest == digest_of("acme/api:1.0.0")
 
 
 async def test_pr_action(make_env: Any, monkeypatch: pytest.MonkeyPatch) -> None:

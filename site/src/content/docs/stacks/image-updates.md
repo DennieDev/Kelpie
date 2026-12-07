@@ -31,8 +31,10 @@ with `POST /api/stacks/{id}/updates/check`.
 ## How a check works
 
 With `digest`, Kelpie asks the registry where the tag points now and compares that with the
-digest pinned in the compose file. Without a pin, it compares with the digest the running Swarm
-service uses.
+digest pinned in the compose file. Without a pin, it compares with the digest the running service
+or container uses. If Kelpie can't see one, for example before the first deploy or while the
+endpoint is offline, it uses the last digest it saw running, or else takes where the tag points at
+the first check as the starting point.
 
 With `version`, Kelpie lists the repository's tags and picks the newest one that `match` and
 `allow` permit. An image pinned to a digest stays pinned, to the new tag's digest.
