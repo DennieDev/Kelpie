@@ -17,6 +17,7 @@ delivery and error.
 | `drift.detected` | A stack's services differ from the last deploy. Sent when the differences change, not on every check. |
 | `update.available`, `update.committed`, `update.pr_opened` | An `x-updates` check finds a newer image and acts on it. |
 | `update.failed` | An `x-updates` check fails, or committing or proposing an update fails. Sent once per error; a check that keeps failing the same way stays quiet. |
+| `cve.found` | A vulnerability scan finds new vulnerabilities, critical ones by default. See [Vulnerability scans](/stacks/vulnerabilities/). |
 | `node.down`, `agent.unreachable`, `endpoint.disconnected` | A node, agent, or edge endpoint goes away. Outages already there when Kelpie starts aren't sent. |
 | `disk.full`, `disk.recovered` | A node's or endpoint's filesystem passes `KELPIE_DISK_ALERT_PERCENT` (90 by default), and later drops 5 points below it. Sent once each way, also across restarts. See [Node usage](/operations/node-usage/). |
 | `forge_token.expiring` | A repository's forge token is about to expire. |

@@ -115,11 +115,19 @@ Updates are commits or pull requests like any other change, so the stack's deplo
 what happens next. Credentials for private registries go under Registries; Kelpie also uses
 them to check images before a deploy and passes them to Swarm.
 
+## Vulnerability scans
+
+Kelpie scans the images running services use with Trivy, which is in the image, every 24 hours
+and after each deploy. A stack's Vulnerabilities tab lists what was found per service, and new
+critical vulnerabilities are sent as `cve.found` notifications. Trivy's database (about 2 GB) is
+kept in `KELPIE_DATA_DIR`; `KELPIE_SCAN_INTERVAL=0` turns scanning off.
+
 ## Notifications and drift
 
-Under Notifications, send deploy results, approval requests, image updates, drift, node,
-agent, or endpoint outages, and disks that are almost full (`KELPIE_DISK_ALERT_PERCENT`, 90 by
-default) to a webhook, Slack, Discord, or email. Email needs an SMTP server:
+Under Notifications, send deploy results, approval requests, image updates, vulnerabilities,
+drift, node, agent, or endpoint outages, and disks that are almost full
+(`KELPIE_DISK_ALERT_PERCENT`, 90 by default) to a webhook, Slack, Discord, or email. Email needs
+an SMTP server:
 
 ```sh
 KELPIE_SMTP_HOST=smtp.example.com

@@ -123,6 +123,11 @@ class Settings(BaseSettings):
     # Announce a node's filesystem once it is this full (percent of usable space); 0 turns
     # the alert off. It counts as recovered 5 points below.
     disk_alert_percent: float = Field(default=90, ge=0, le=100)
+    # How often running images are scanned for vulnerabilities with Trivy; 0 turns scanning off.
+    scan_interval: Duration = timedelta(hours=24)
+    trivy_binary: str = "trivy"
+    # Send cve.found for new vulnerabilities of this severity or worse.
+    scan_notify_severity: Literal["critical", "high", "medium", "low", "none"] = "critical"
     # Outgoing mail for email notification channels.
     smtp_host: str | None = None
     smtp_port: int = 587

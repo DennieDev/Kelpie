@@ -471,6 +471,37 @@ export interface ImageCheck {
 	action_ref: string | null;
 }
 
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+
+export interface Finding {
+	id: string;
+	severity: Severity;
+	package: string;
+	installed: string;
+	fixed: string | null;
+	title: string | null;
+	url: string | null;
+	target: string;
+}
+
+export interface ServiceScan {
+	stack_id: string;
+	stack_name: string;
+	service: string;
+	image: string;
+	digest: string | null;
+	scanned_at: string | null;
+	error: string | null;
+	counts: Record<Severity, number>;
+	findings: Finding[] | null;
+}
+
+export interface Scans {
+	enabled: boolean;
+	reason: string | null;
+	services: ServiceScan[];
+}
+
 export interface NotificationSubscription {
 	event: string;
 	stack_id: string | null;

@@ -3,6 +3,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import DeploymentRow from '#lib/components/DeploymentRow.svelte';
 	import ImageUpdates from '#lib/components/ImageUpdates.svelte';
+	import Vulnerabilities from '#lib/components/Vulnerabilities.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { withEndpoint } from '#lib/endpoint.ts';
 	import { ago, bytes, degraded, replicas } from '#lib/format.ts';
@@ -14,6 +15,7 @@
 		ImageCheck,
 		Metrics,
 		Node,
+		Scans,
 		ServiceSummary,
 		Stack,
 		SystemInfo,
@@ -50,6 +52,11 @@
 	const drifted = $derived((stacks.data ?? []).filter((s) => s.drift?.length));
 	const pendingUpdates = $derived(
 		(updates.data ?? []).filter((c) => c.status === 'available' && c.action_taken !== 'committed')
+	);
+
+	const scans = poll<Scans>(() => '/vulnerabilities', 60_000, { topics: ['image_scans'] });
+	const vulnerable = $derived(
+		(scans.data?.services ?? []).filter((s) => s.counts.critical > 0)
 	);
 
 	const troubled = $derived((services.data ?? []).filter(degraded));
@@ -138,6 +145,11 @@
 {#if pendingUpdates.length}
 	<h2>Image updates</h2>
 	<ImageUpdates checks={pendingUpdates} showStack />
+{/if}
+
+{#if vulnerable.length}
+	<h2>Critical vulnerabilities</h2>
+	<Vulnerabilities services={vulnerable} showStack />
 {/if}
 
 

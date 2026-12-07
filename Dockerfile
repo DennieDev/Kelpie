@@ -34,6 +34,18 @@ RUN eval "expected=\$SOPS_SHA256_${TARGETARCH}" \
     && echo "${expected}  /sops" | sha256sum -c - \
     && chmod 0755 /sops
 
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS trivy
+ARG TARGETARCH
+ARG TRIVY_VERSION=0.77.0
+ARG TRIVY_SHA256_amd64=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+ARG TRIVY_SHA256_arm64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+ADD https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz /trivy-amd64.tar.gz
+ADD https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-ARM64.tar.gz /trivy-arm64.tar.gz
+RUN eval "expected=\$TRIVY_SHA256_${TARGETARCH}" \
+    && echo "${expected}  /trivy-${TARGETARCH}.tar.gz" | sha256sum -c - \
+    && tar -xzf /trivy-${TARGETARCH}.tar.gz -C / trivy \
+    && chmod 0755 /trivy
+
 FROM python:3.14-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
@@ -42,6 +54,7 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
     /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=sops /sops /usr/local/bin/sops
+COPY --from=trivy /trivy /usr/local/bin/trivy
 COPY --from=python /app/.venv /app/.venv
 COPY --from=frontend /src/build /app/static
 RUN mkdir -p /var/lib/kelpie

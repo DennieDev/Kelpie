@@ -25,6 +25,7 @@ from kelpie.models import (
     ImageCheck,
     Repository,
     Revision,
+    ServiceImage,
     Stack,
 )
 
@@ -44,6 +45,7 @@ _WATCHED: dict[type[Any], str] = {
     ImageCheck: "image_checks",
     Repository: "repositories",
     Revision: "revisions",
+    ServiceImage: "image_scans",
     Stack: "stacks",
 }
 

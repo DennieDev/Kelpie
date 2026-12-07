@@ -13,12 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 from kelpie.auth.access import record
-from kelpie.docker.client import ClusterReader, DockerUnavailable, NotFound, NotSwarmManager
-from kelpie.docker.views import STACK_LABEL
+from kelpie.docker.client import ClusterReader, DockerUnavailable, NotSwarmManager
+from kelpie.docker.running import running_images
 from kelpie.edge.hub import EndpointOffline, Target
 from kelpie.git import Identity
 from kelpie.locks import LockTimeout, try_lock
-from kelpie.models import EditMode, ImageCheck, Stack, StackType
+from kelpie.models import EditMode, ImageCheck, Stack
 from kelpie.registries.client import RegistryClient, RegistryError
 from kelpie.registries.reference import InvalidReference, Reference, parse_reference
 from kelpie.stacks.editing import EditConflict, EditError, StackEditor
@@ -34,9 +34,6 @@ from kelpie.updates.policy import (
 from kelpie.updates.rewrite import RewriteError, replace_image
 
 log = logging.getLogger(__name__)
-
-COMPOSE_PROJECT = "com.docker.compose.project"
-COMPOSE_SERVICE = "com.docker.compose.service"
 
 CURRENT = "current"
 AVAILABLE = "available"
@@ -115,7 +112,7 @@ class UpdateChecker:
         self.author = author
         self.hooks: list[EventHook] = []
 
-    async def _running_digests(self, stack: Stack, policies: list[ServicePolicy]) -> dict[str, str]:
+    async def _running_digests(self, stack: Stack) -> dict[str, str]:
         if self.targets is None:
             reader = self.reader()
         else:
@@ -126,59 +123,10 @@ class UpdateChecker:
         if reader is None:
             return {}
         try:
-            if stack.type == StackType.COMPOSE:
-                return await self._container_digests(reader, stack, policies)
-            services = await reader.services(label=f"{STACK_LABEL}={stack.name}")
+            images = await running_images(reader, stack)
         except (DockerUnavailable, NotSwarmManager):
             return {}
-        prefix = f"{stack.name}_"
-        result = {}
-        for service in services:
-            spec = service.get("Spec", {})
-            name = str(spec.get("Name", ""))
-            image = str(spec.get("TaskTemplate", {}).get("ContainerSpec", {}).get("Image", ""))
-            if name.startswith(prefix) and "@" in image:
-                result[name.removeprefix(prefix)] = image.rsplit("@", 1)[1]
-        return result
-
-    async def _container_digests(
-        self, reader: ClusterReader, stack: Stack, policies: list[ServicePolicy]
-    ) -> dict[str, str]:
-        """Digests of the images compose containers run, read from the local image's RepoDigests."""
-        wanted: dict[str, Reference] = {}
-        for p in policies:
-            if p.image is None:
-                continue
-            try:
-                parsed = parse_reference(p.image)
-            except InvalidReference:
-                continue
-            if parsed.digest is None:
-                wanted[p.service] = parsed
-        if not wanted:
-            return {}
-        result: dict[str, str] = {}
-        for container in await reader.containers(f"{COMPOSE_PROJECT}={stack.name}"):
-            service = str(container.get("Labels", {}).get(COMPOSE_SERVICE, ""))
-            ref = wanted.get(service)
-            if ref is None or service in result or container.get("State") != "running":
-                continue
-            try:
-                image = await reader.image(str(container.get("ImageID", "")))
-            except NotFound:
-                continue
-            for repo_digest in image.get("RepoDigests") or []:
-                try:
-                    found = parse_reference(repo_digest)
-                except InvalidReference:
-                    continue
-                if found.digest and (found.registry, found.repository) == (
-                    ref.registry,
-                    ref.repository,
-                ):
-                    result[service] = found.digest
-                    break
-        return result
+        return {service: i.digest for service, i in images.items() if i.digest}
 
     async def _evaluate(self, entry: ServicePolicy, running: str | None) -> Finding:
         finding = Finding(entry.service, entry, entry.image)
@@ -260,7 +208,7 @@ class UpdateChecker:
             log.warning("Update check of %s failed: %s", stack.name, exc)
             return list(previous.values())
 
-        running = await self._running_digests(stack, policies)
+        running = await self._running_digests(stack)
         findings = []
         for p in policies:
             seen = previous[p.service].seen_digest if p.service in previous else None

@@ -333,6 +333,50 @@ const updates = [
 	}
 ];
 
+function scanned(stack_id, stack_name, service, image, counts) {
+	const [critical, high, medium, low] = counts;
+	return {
+		stack_id,
+		stack_name,
+		service,
+		image,
+		digest: 'sha256:' + service.padEnd(64, '0').slice(0, 64),
+		scanned_at: minutes(70),
+		error: null,
+		counts: { critical, high, medium, low, unknown: 0 },
+		findings: null
+	};
+}
+
+const scans = [
+	scanned(ids.monitoring, 'monitoring', 'alertmanager', 'prom/alertmanager:v0.29.0', [0, 1, 3, 2]),
+	scanned(ids.monitoring, 'monitoring', 'grafana', 'grafana/grafana:12.2.1', [1, 4, 9, 6]),
+	scanned(ids.monitoring, 'monitoring', 'node-exporter', 'prom/node-exporter:v1.10.2', [0, 0, 2, 1]),
+	scanned(ids.monitoring, 'monitoring', 'prometheus', 'prom/prometheus:v3.7.3', [0, 2, 4, 3]),
+	scanned(ids.shop, 'shop', 'redis', 'redis:8-alpine', [0, 0, 1, 0])
+];
+
+const grafanaFindings = [
+	finding('CVE-2026-31337', 'critical', 'golang.org/x/net', 'v0.38.0', 'v0.41.0', 'HTTP/2 server memory exhaustion via crafted frames'),
+	finding('CVE-2026-20991', 'high', 'libcrypto3', '3.5.4-r0', '3.5.5-r0', 'openssl: out-of-bounds read in X.509 name checks'),
+	finding('CVE-2026-18822', 'high', 'github.com/golang-jwt/jwt/v5', 'v5.2.1', 'v5.2.3', 'Excessive memory use when parsing headers'),
+	finding('CVE-2026-11043', 'high', 'busybox', '1.37.0-r18', null, 'busybox: tar path traversal with crafted archives'),
+	finding('CVE-2026-27410', 'high', 'stdlib', 'v1.24.6', 'v1.24.9', 'net/http: request smuggling with chunked encoding')
+];
+
+function finding(id, severity, pkg, installed, fixed, title) {
+	return {
+		id,
+		severity,
+		package: pkg,
+		installed,
+		fixed,
+		title,
+		url: `https://avd.aquasec.com/nvd/${id.toLowerCase()}`,
+		target: 'usr/share/grafana/bin/grafana'
+	};
+}
+
 const events = [
 	[150, 'resolve', 'info', `Checking out stacks/shop at ${rev.shop.commit.slice(0, 12)}`],
 	[146, 'validate', 'info', 'Validating compose.yaml'],
@@ -553,6 +597,12 @@ export function respond(path) {
 		if (rest === 'deployments') return deploymentsByStack[stackId] ?? [s.last_deployment];
 		if (rest === 'containers') return stackId === ids.shop ? shopContainers : monitoringContainers;
 		if (rest === 'updates') return updates.filter((u) => u.stack_id === stackId);
+		if (rest === 'vulnerabilities') {
+			const services = scans
+				.filter((x) => x.stack_id === stackId)
+				.map((x) => ({ ...x, findings: x.service === 'grafana' ? grafanaFindings : [] }));
+			return { enabled: true, reason: null, services };
+		}
 		if (rest === 'files') {
 			return {
 				commit: rev.shop.commit,
@@ -585,6 +635,7 @@ export function respond(path) {
 		metrics,
 		tasks: [],
 		deployments: recent,
-		updates
+		updates,
+		vulnerabilities: { enabled: true, reason: null, services: scans }
 	}[path];
 }

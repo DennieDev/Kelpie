@@ -25,6 +25,7 @@ const shots = [
 	{ name: 'overview', path: '/' },
 	{ name: 'stacks', path: '/stacks' },
 	{ name: 'stack', path: `/stacks/${ids.monitoring}` },
+	{ name: 'vulnerabilities', path: `/stacks/${ids.monitoring}?tab=vulnerabilities` },
 	{ name: 'deploy', path: `/deployments/${ids.running}` },
 	{ name: 'editor', path: `/stacks/${ids.shop}/edit` },
 	{ name: 'conflict', path: `/stacks/${ids.shop}/edit`, prepare: makeConflict },

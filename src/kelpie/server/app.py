@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import logging
+import shutil
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -42,6 +43,7 @@ from kelpie.notifications import Notifier
 from kelpie.registries.client import Login, RegistryClient
 from kelpie.registries.store import all_logins, login_lookup
 from kelpie.retention import Retention
+from kelpie.scans.scanner import Scanner
 from kelpie.server.api import access as access_api
 from kelpie.server.api import adopt as adopt_api
 from kelpie.server.api import agents as agents_api
@@ -62,6 +64,7 @@ from kelpie.server.api import metrics as metrics_api
 from kelpie.server.api import notifications as notifications_api
 from kelpie.server.api import registries as registries_api
 from kelpie.server.api import restart as restart_api
+from kelpie.server.api import scans as scans_api
 from kelpie.server.api import tokens as tokens_api
 from kelpie.server.api import updates as updates_api
 from kelpie.server.origin import SAFE_METHODS, SameOriginMiddleware
@@ -239,6 +242,25 @@ def create_app(
             targets=targets,
             edge=edge,
         )
+        app.state.scanner = None
+        app.state.scan_off_reason = None
+        if not settings.scan_interval:
+            app.state.scan_off_reason = "Scanning is turned off (KELPIE_SCAN_INTERVAL=0)."
+        elif shutil.which(settings.trivy_binary) is None:
+            app.state.scan_off_reason = f"{settings.trivy_binary} is not installed."
+            log.warning("Vulnerability scanning is off: %s", app.state.scan_off_reason)
+        else:
+            app.state.scanner = Scanner(
+                engine,
+                maker,
+                cipher,
+                targets,
+                binary=settings.trivy_binary,
+                cache_dir=settings.data_dir / "trivy",
+                interval=settings.scan_interval,
+                notify_severity=settings.scan_notify_severity,
+                notify=notifier.emit,
+            )
         app.state.metrics = Metrics(
             maker,
             notifier,
@@ -263,6 +285,7 @@ def create_app(
                     settings.audit_retention,
                 ),
                 token_check=lambda: forge_tokens.check_all(maker, cipher, notifier.emit),
+                scanner=app.state.scanner,
             )
             if settings.background_jobs
             else None
@@ -313,6 +336,7 @@ def create_app(
     app.include_router(editing.router)
     app.include_router(registries_api.router)
     app.include_router(updates_api.router)
+    app.include_router(scans_api.router)
     app.include_router(notifications_api.router)
     app.include_router(restart_api.router)
     app.include_router(endpoints_api.router)

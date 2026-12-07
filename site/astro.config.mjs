@@ -47,6 +47,7 @@ export default defineConfig({
 						'stacks/deploys',
 						'stacks/editing',
 						'stacks/image-updates',
+						'stacks/vulnerabilities',
 						'stacks/adopting',
 					],
 				},

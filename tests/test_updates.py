@@ -218,6 +218,7 @@ async def test_digest_mode_reads_compose_containers(make_env: Any) -> None:
         {
             "Id": "c1",
             "State": "running",
+            "Image": f"{IMAGE}:1.0.0",
             "ImageID": "sha256:local",
             "Labels": {"com.docker.compose.project": "api", "com.docker.compose.service": "api"},
         }

@@ -22,7 +22,7 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `PUBLIC_URL` | from the request | External address, for OIDC redirect URIs, edge agent keys, and links in notifications. |
 | `TRUSTED_PROXIES` | `127.0.0.1` | Comma-separated IPs or CIDRs whose forwarded headers are trusted. Behind a CDN, include its ranges; see [Client addresses](/install/#client-addresses). |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, or `error`. |
-| `DATA_DIR` | `/var/lib/kelpie` | Git checkouts and SSH known hosts. Kelpie recreates the checkouts if lost. |
+| `DATA_DIR` | `/var/lib/kelpie` | Git checkouts, SSH known hosts, and Trivy's vulnerability database. Kelpie recreates the checkouts and the database if lost. |
 | `DOCKER_HOST` | `DOCKER_HOST`, then the local socket | Docker daemon to use for the local endpoint. |
 
 ## Keys and login
@@ -53,6 +53,9 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 | `COMMAND_TIMEOUT` | `2m` | Limit for each docker and git command. |
 | `UPDATE_INTERVAL` | `6h` | How often `x-updates` policies are checked. |
 | `DRIFT_INTERVAL` | `5m` | How often running services are compared with the last deploy. |
+| `SCAN_INTERVAL` | `24h` | How often running images are scanned for vulnerabilities. `0` turns scanning off. See [Vulnerability scans](/stacks/vulnerabilities/). |
+| `SCAN_NOTIFY_SEVERITY` | `critical` | Send `cve.found` for new vulnerabilities of this severity or worse: `critical`, `high`, `medium`, `low`, or `none`. |
+| `TRIVY_BINARY` | `trivy` | The Trivy binary used for scans. |
 | `DISK_ALERT_PERCENT` | `90` | Send `disk.full` once a node's filesystem is this full. `0` turns the alert off. See [Node usage](/operations/node-usage/). |
 | `BACKGROUND_JOBS` | `true` | Set to `false` to run the API without the git poller and deploy worker. |
 

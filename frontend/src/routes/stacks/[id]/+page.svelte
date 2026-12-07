@@ -12,6 +12,7 @@
 	import ImageUpdates from '#lib/components/ImageUpdates.svelte';
 	import RevisionChanges from '#lib/components/RevisionChanges.svelte';
 	import StackServices from '#lib/components/StackServices.svelte';
+	import Vulnerabilities from '#lib/components/Vulnerabilities.svelte';
 	import Status from '#lib/components/Status.svelte';
 	import { isActive } from '#lib/deploy.ts';
 	import { ago } from '#lib/format.ts';
@@ -23,6 +24,7 @@
 		DeployOptions,
 		ImageCheck,
 		Revision,
+		Scans,
 		Stack,
 		StackContainers
 	} from '#lib/types.ts';
@@ -53,6 +55,27 @@
 		(updates.data ?? []).filter((c) => c.status === 'available').length
 	);
 	let checking = $state(false);
+	const scans = poll<Scans>(() => `/stacks/${id}/vulnerabilities`, 60_000, {
+		topics: ['image_scans'],
+		match: onStack(() => id)
+	});
+	const severe = $derived(
+		(scans.data?.services ?? []).reduce((n, s) => n + s.counts.critical, 0)
+	);
+	let scanQueued = $state(false);
+	$effect(() => {
+		if (scans.data) scanQueued = false;
+	});
+
+	async function scanNow() {
+		error = undefined;
+		try {
+			await api.post(`/stacks/${id}/vulnerabilities/scan`);
+			scanQueued = true;
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
 
 	async function checkUpdates() {
 		checking = true;
@@ -299,6 +322,9 @@
 		<a href="?tab=updates" class:active={tab === 'updates'}>
 			Image updates{#if availableUpdates}<span class="count">{availableUpdates}</span>{/if}
 		</a>
+		<a href="?tab=vulnerabilities" class:active={tab === 'vulnerabilities'}>
+			Vulnerabilities{#if severe}<span class="count bad">{severe}</span>{/if}
+		</a>
 	</nav>
 
 	{#if tab === 'history'}
@@ -355,6 +381,25 @@
 				</button>
 			</p>
 		{/if}
+	{:else if tab === 'vulnerabilities'}
+		<Status loading={scans.loading && !scans.data} error={scans.error} />
+		{#if scans.data && !scans.data.enabled}
+			<p class="muted">{scans.data.reason}</p>
+		{:else if scans.data?.services.length}
+			<Vulnerabilities services={scans.data.services} />
+		{:else if scans.data}
+			<p class="muted">
+				No running services scanned yet. Kelpie scans the images of running services with Trivy
+				within a few minutes of a deploy.
+			</p>
+		{/if}
+		{#if scans.data?.enabled && can('operator', s.id) && !s.removed_at}
+			<p>
+				<button onclick={scanNow} disabled={scanQueued}>
+					{scanQueued ? 'Scan queued' : 'Scan again now'}
+				</button>
+			</p>
+		{/if}
 	{:else}
 		<Status loading={containers.loading && !containers.data} error={containers.error} />
 		{#if containers.data}
@@ -399,6 +444,10 @@
 		font-size: 0.75rem;
 		background: var(--accent-soft);
 		color: var(--accent);
+	}
+	.count.bad {
+		background: color-mix(in srgb, var(--bad) 12%, transparent);
+		color: var(--bad);
 	}
 	h2.first {
 		margin-top: 0;

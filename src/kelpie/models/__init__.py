@@ -23,6 +23,7 @@ from kelpie.models.notification import (
     NotificationSubscription,
 )
 from kelpie.models.registry import ImageCheck, Registry
+from kelpie.models.scan import ImageScan, ServiceImage
 from kelpie.models.stack import (
     Deployment,
     DeploymentEvent,
@@ -58,6 +59,7 @@ __all__ = [
     "GroupMapping",
     "GroupMember",
     "ImageCheck",
+    "ImageScan",
     "LoginState",
     "NotificationChannel",
     "NotificationSubscription",
@@ -68,6 +70,7 @@ __all__ = [
     "Revision",
     "Role",
     "RoleBinding",
+    "ServiceImage",
     "Session",
     "Stack",
     "StackType",

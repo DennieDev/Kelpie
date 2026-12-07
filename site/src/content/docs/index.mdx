@@ -72,7 +72,8 @@ before upgrading.
 		{ name: 'stack', label: 'Stack', alt: 'A stack: what runs, what is newer in git, and every service with its tasks.' },
 		{ name: 'deploy', label: 'Deploy', alt: 'A deploy in progress, stage by stage, while the rollout converges.' },
 		{ name: 'conflict', label: 'Conflict', alt: 'Git moved while you were editing: review the change, then fix up your version.' },
-		{ name: 'overview', label: 'Overview', alt: 'The overview: drift, pending image updates, a disk that is almost full, and services below their desired state.' },
+		{ name: 'overview', label: 'Overview', alt: 'The overview: drift, pending image updates, a critical vulnerability, a disk that is almost full, and services below their desired state.' },
+		{ name: 'vulnerabilities', label: 'Vulnerabilities', alt: "A stack's vulnerability scans: counts per service, and the findings for the worst one." },
 		{ name: 'node', label: 'Node', alt: "A node's CPU, memory, and disk usage over the last hour, and its filesystems." },
 		{ name: 'editor', label: 'Editor', alt: "Editing a stack's files. Saving makes a commit or opens a pull request." },
 	]}
@@ -85,6 +86,7 @@ before upgrading.
 - Deploy modes per stack: deploy on every change, wait for approval, or only when asked.
 - OpenID Connect login, group-based roles per stack, API tokens, and an audit log.
 - Drift detection when someone changes a service by hand.
+- Vulnerability scans of running images with Trivy.
 - CPU, memory, and disk usage per node, with an alert before a disk fills up.
 - Notifications to webhooks, Slack, Discord, and email.
 

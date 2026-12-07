@@ -50,6 +50,7 @@ COLORS = {
     EventType.UPDATE_COMMITTED: GREEN,
     EventType.UPDATE_PR: BLUE,
     EventType.UPDATE_FAILED: RED,
+    EventType.CVE_FOUND: RED,
     EventType.NODE_DOWN: RED,
     EventType.AGENT_UNREACHABLE: RED,
     EventType.ENDPOINT_DOWN: RED,

@@ -25,6 +25,7 @@ class EventType(StrEnum):
     UPDATE_COMMITTED = "update.committed"
     UPDATE_PR = "update.pr_opened"
     UPDATE_FAILED = "update.failed"
+    CVE_FOUND = "cve.found"
     NODE_DOWN = "node.down"
     AGENT_UNREACHABLE = "agent.unreachable"
     ENDPOINT_DOWN = "endpoint.disconnected"
@@ -45,6 +46,7 @@ STACK_EVENTS = frozenset(
         EventType.UPDATE_COMMITTED,
         EventType.UPDATE_PR,
         EventType.UPDATE_FAILED,
+        EventType.CVE_FOUND,
     }
 )
 

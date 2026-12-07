@@ -20,6 +20,8 @@ from kelpie.metrics import Metrics
 from kelpie.models import Deployment, DeploymentStatus, Repository, Revision, Stack
 from kelpie.monitor import Monitor
 from kelpie.retention import Retention, prune
+from kelpie.scans.scanner import TICK as SCAN_TICK
+from kelpie.scans.scanner import Scanner
 from kelpie.stacks.sync import Syncer
 from kelpie.updates.checker import UpdateChecker
 
@@ -46,7 +48,9 @@ class Jobs:
         drift_interval: timedelta = timedelta(minutes=5),
         retention: Retention | None = None,
         token_check: Callable[[], Awaitable[None]] | None = None,
+        scanner: Scanner | None = None,
     ) -> None:
+        self.scanner = scanner
         self.retention = retention
         # Runs with the hourly housekeeping; it checks each forge token at most once a day.
         self.token_check = token_check
@@ -102,6 +106,13 @@ class Jobs:
                 asyncio.create_task(
                     self._loop(self.check_updates, UPDATE_TICK, asyncio.Event()),
                     name="update-checker",
+                )
+            )
+        if self.scanner is not None:
+            self._tasks.append(
+                asyncio.create_task(
+                    self._loop(self.scanner.scan_due, SCAN_TICK, self.scanner.wake),
+                    name="scanner",
                 )
             )
 
