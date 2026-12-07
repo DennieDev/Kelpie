@@ -25,7 +25,30 @@ services:
 ## When checks run
 
 Every six hours (`KELPIE_UPDATE_INTERVAL`), and within a minute of any change to the stack in
-git.
+git. Operators can also start a check from the stack page with **Check for updates now**, or
+with `POST /api/stacks/{id}/updates/check`.
+
+## How a check works
+
+With `digest`, Kelpie asks the registry where the tag points now and compares that with the
+digest pinned in the compose file. Without a pin, it compares with the digest the running Swarm
+service uses.
+
+With `version`, Kelpie lists the repository's tags and picks the newest one that `match` and
+`allow` permit. An image pinned to a digest stays pinned, to the new tag's digest.
+
+Each service with a policy ends up in one of these states on the stack page:
+
+| State | Meaning |
+| --- | --- |
+| current | No newer image. |
+| available | A newer image was found. |
+| error | The check failed, for example because the tag doesn't exist or the registry refused. The error is shown. |
+| disabled | `mode: none`. |
+
+Kelpie acts on each new image once. A later check that finds the same image doesn't commit, open
+a pull request, or notify again. If the action failed, the next check tries again. Services set to
+`commit` that update in the same check share one commit.
 
 ## What happens next
 
