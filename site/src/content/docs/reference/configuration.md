@@ -63,7 +63,7 @@ Durations take values such as `30s`, `5m`, `6h`, or `90d`.
 
 | Variable | Default | |
 | --- | --- | --- |
-| `DEPLOYMENT_RETENTION` | `90d` | Finished deployments, their logs, and unused revisions older than this are deleted. `0d` keeps everything. |
+| `DEPLOYMENT_RETENTION` | `90d` | Finished deployments, their logs, and unused revisions older than this are deleted, as are stacks removed from git this long ago that have nothing left running. `0d` keeps everything. |
 | `KEEP_DEPLOYMENTS` | `20` | Deployments each stack keeps regardless of age. |
 | `AUDIT_RETENTION` | `365d` | Audit log history. `0d` keeps everything. |
 

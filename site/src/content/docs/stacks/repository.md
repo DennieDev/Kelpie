@@ -44,6 +44,10 @@ remove the stack: an admin can do that from the stack page with **Remove**. It r
 `docker stack rm` (or `docker compose down`) if anything is still running, then deletes the stack
 with its revisions and deployments. The audit log keeps a record.
 
+A removed stack with nothing left running is deleted the same way once it has been gone for
+longer than `KELPIE_DEPLOYMENT_RETENTION` (90 days by default). One that still runs stays until
+you remove it.
+
 ## Syncing
 
 On every new commit Kelpie fetches, finds the stack folders that changed, and creates a revision

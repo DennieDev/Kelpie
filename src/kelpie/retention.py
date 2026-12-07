@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Deletes old deployments, revisions, and audit entries."""
+"""Deletes old deployments, revisions, audit entries, and stacks long removed from git."""
 
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, exists, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from kelpie.auth.access import record
+from kelpie.docker.client import DockerUnavailable, NotSwarmManager
+from kelpie.docker.running import stack_running
+from kelpie.edge.hub import EndpointOffline, Target
+from kelpie.locks import try_lock
 from kelpie.models import AuditEntry, Deployment, DeploymentStatus, Revision, Stack
 
 FINISHED = [s.value for s in DeploymentStatus if s.finished]
@@ -69,3 +76,50 @@ async def prune(db: AsyncSession, retention: Retention) -> Pruned:
         pruned.audit_entries = old_audit.rowcount  # type: ignore[attr-defined]
     await db.commit()
     return pruned
+
+
+async def forget_removed_stacks(
+    engine: AsyncEngine,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    targets: Callable[[uuid.UUID | None], Target],
+    after: timedelta,
+) -> list[str]:
+    """Delete stacks removed from git more than `after` ago that have nothing left running.
+
+    A stack that still runs keeps its record, so it can still be taken down from its page.
+    """
+    if not after:
+        return []
+    cutoff = datetime.now(UTC) - after
+    async with sessionmaker() as db:
+        candidates = [
+            (s.id, s.repository_id)
+            for s in await db.scalars(select(Stack).where(Stack.removed_at < cutoff))
+        ]
+    forgotten = []
+    for stack_id, repository_id in candidates:
+        # Syncing holds this lock, so the folder can't come back while the stack is deleted.
+        async with try_lock(engine, f"sync:{repository_id}") as acquired:
+            if not acquired:
+                continue
+            async with sessionmaker() as db:
+                stack = await db.get(Stack, stack_id)
+                if stack is None or stack.removed_at is None or stack.removed_at >= cutoff:
+                    continue
+                try:
+                    reader = targets(stack.endpoint_id).reader
+                    if reader is None or await stack_running(reader, stack):
+                        continue
+                except (EndpointOffline, DockerUnavailable, NotSwarmManager):
+                    continue
+                record(
+                    db,
+                    "stack.forget",
+                    target=stack.name,
+                    stack_id=stack.id,
+                    details={"path": stack.path, "removed_at": stack.removed_at.isoformat()},
+                )
+                forgotten.append(stack.name)
+                await db.delete(stack)
+                await db.commit()
+    return forgotten

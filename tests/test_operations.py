@@ -8,7 +8,9 @@ import httpx
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from kelpie.edge.hub import EndpointOffline, Target
 from kelpie.models import (
     AuditEntry,
     Deployment,
@@ -22,7 +24,7 @@ from kelpie.models import (
     User,
 )
 from kelpie.process import Result
-from kelpie.retention import Retention, prune
+from kelpie.retention import Retention, forget_removed_stacks, prune
 from kelpie.server.app import create_app
 from tests import test_access
 from tests.conftest import client_for, make_settings
@@ -319,3 +321,47 @@ async def test_retention(world: World) -> None:
     async with world.maker() as db:
         nothing = await prune(db, Retention(timedelta(0), keep=1, audit=timedelta(0)))
     assert nothing == type(nothing)()
+
+
+async def test_stacks_long_removed_are_deleted_once_nothing_runs(world: World) -> None:
+    long_ago = datetime.now(UTC) - timedelta(days=200)
+    async with world.maker() as db:
+        await db.execute(update(Stack).values(removed_at=long_ago))
+        await db.commit()
+    reader = FakeReader()
+    engine = create_async_engine(world.url)
+    target = Target("local", FakeCli(), reader, None)  # type: ignore[arg-type]
+
+    async def forget(after: timedelta = timedelta(days=90)) -> list[str]:
+        return await forget_removed_stacks(engine, world.maker, lambda _: target, after)
+
+    try:
+        # shop still has services on the cluster, so it stays until someone takes it down.
+        assert await forget(timedelta(0)) == []
+        assert await forget(timedelta(days=365)) == []
+        assert await forget() == ["blog"]
+        reader.service_list = []
+        assert await forget() == ["shop"]
+    finally:
+        await engine.dispose()
+    async with world.maker() as db:
+        assert await db.scalar(select(func.count()).select_from(Stack)) == 0
+    entries = await world.audit("stack.forget")
+    assert [e.target for e in entries] == ["blog", "shop"]
+
+
+async def test_removed_stacks_stay_when_the_cluster_cannot_be_asked(world: World) -> None:
+    async with world.maker() as db:
+        await db.execute(update(Stack).values(removed_at=datetime.now(UTC) - timedelta(days=200)))
+        await db.commit()
+    engine = create_async_engine(world.url)
+
+    def offline(_: uuid.UUID | None) -> Target:
+        raise EndpointOffline("edge is offline")
+
+    try:
+        assert await forget_removed_stacks(engine, world.maker, offline, timedelta(days=90)) == []
+    finally:
+        await engine.dispose()
+    async with world.maker() as db:
+        assert await db.scalar(select(func.count()).select_from(Stack)) == 2

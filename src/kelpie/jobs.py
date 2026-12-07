@@ -14,12 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from kelpie.auth.sessions import delete_expired_sessions
 from kelpie.deploy.pipeline import Pipeline
+from kelpie.edge.hub import Target
 from kelpie.locks import try_lock
 from kelpie.metrics import INTERVAL as METRICS_TICK
 from kelpie.metrics import Metrics
 from kelpie.models import Deployment, DeploymentStatus, Repository, Revision, Stack
 from kelpie.monitor import Monitor
-from kelpie.retention import Retention, prune
+from kelpie.retention import Retention, forget_removed_stacks, prune
 from kelpie.scans.scanner import TICK as SCAN_TICK
 from kelpie.scans.scanner import Scanner
 from kelpie.stacks.sync import Syncer
@@ -49,7 +50,9 @@ class Jobs:
         retention: Retention | None = None,
         token_check: Callable[[], Awaitable[None]] | None = None,
         scanner: Scanner | None = None,
+        targets: Callable[[uuid.UUID | None], Target] | None = None,
     ) -> None:
+        self.targets = targets
         self.scanner = scanner
         self.retention = retention
         # Runs with the hourly housekeeping; it checks each forge token at most once a day.
@@ -183,6 +186,15 @@ class Jobs:
                             pruned.revisions,
                             pruned.audit_entries,
                         )
+        if housekeeping and self.retention is not None and self.targets is not None:
+            try:
+                forgotten = await forget_removed_stacks(
+                    self.engine, self.sessionmaker, self.targets, self.retention.deployments
+                )
+                if forgotten:
+                    log.info("Deleted stacks removed from git: %s", ", ".join(forgotten))
+            except Exception:
+                log.exception("Deleting removed stacks failed")
         if housekeeping and self.token_check is not None:
             try:
                 await self.token_check()

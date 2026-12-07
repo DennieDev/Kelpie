@@ -12,6 +12,13 @@ COMPOSE_PROJECT = "com.docker.compose.project"
 COMPOSE_SERVICE = "com.docker.compose.service"
 
 
+async def stack_running(reader: ClusterReader, stack: Stack) -> bool:
+    """Whether any service or container of the stack still exists."""
+    if stack.type == StackType.SWARM:
+        return bool(await reader.services(label=f"{STACK_LABEL}={stack.name}"))
+    return bool(await reader.containers(f"{COMPOSE_PROJECT}={stack.name}"))
+
+
 @dataclass(frozen=True)
 class RunningImage:
     # As written in the compose file, without the digest Swarm pins it to.

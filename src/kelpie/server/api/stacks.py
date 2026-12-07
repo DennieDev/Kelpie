@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from kelpie.auth.access import Access, Forbidden
 from kelpie.config import Settings
-from kelpie.docker.views import STACK_LABEL
+from kelpie.docker.running import stack_running
 from kelpie.edge.hub import EndpointOffline, Target
 from kelpie.locks import try_lock
 from kelpie.models import (
@@ -27,7 +27,6 @@ from kelpie.models import (
 )
 from kelpie.process import CommandTimeout
 from kelpie.server.deps import DB, CurrentAccess, current_user
-from kelpie.stacks.adopt import COMPOSE_PROJECT
 from kelpie.stacks.deployments import WAITING, queue_deployment
 
 router = APIRouter(prefix="/api", tags=["stacks"], dependencies=[Depends(current_user)])
@@ -266,10 +265,7 @@ async def remove_stack(
                 status.HTTP_409_CONFLICT, "A deployment of this stack is running. Try again later."
             )
         try:
-            if stack.type == StackType.SWARM:
-                running = bool(await target.reader.services(label=f"{STACK_LABEL}={stack.name}"))
-            else:
-                running = bool(await target.reader.containers(f"{COMPOSE_PROJECT}={stack.name}"))
+            running = await stack_running(target.reader, stack)
             result = await target.cli.remove(stack.type, stack.name) if running else None
         except CommandTimeout as exc:
             raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, str(exc)) from exc

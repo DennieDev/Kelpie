@@ -286,6 +286,7 @@ def create_app(
                 ),
                 token_check=lambda: forge_tokens.check_all(maker, cipher, notifier.emit),
                 scanner=app.state.scanner,
+                targets=targets,
             )
             if settings.background_jobs
             else None
