@@ -1,6 +1,6 @@
 [project]
 name = "kelpie"
-version = "0.2.13"
+version = "0.2.14"
 description = "Git-driven management UI for Docker Swarm stacks and Docker Compose projects"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
