@@ -4,6 +4,7 @@
 import asyncio
 import logging
 import os
+import re
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -195,21 +196,28 @@ class Scanner:
                         "packages": {},
                         "fixed": set(),
                         "services": set(),
+                        "binaries": set(),
                     },
                 )
                 entry["packages"][f["package"]] = f["installed"]
+                # Language packages name the file they were found in; OS packages name the image.
+                target = str(f.get("target") or "")
+                if target and " " not in target and "@" not in target:
+                    entry["binaries"].add(target.rsplit("/", 1)[-1])
                 if f.get("fixed"):
                     entry["fixed"].add(f["fixed"])
                 entry["services"].add(row.service)
         await db.commit()
         if not new or self.notify is None:
             return
-        several = len(per_service) > 1
         order = {s: i for i, s in enumerate(SEVERITIES)}
         entries = sorted(new.values(), key=lambda e: (order[e["severity"]], e["id"]))
-        lines = [_line(e, several) for e in entries]
+        lines = [_line(e) for e in entries]
         count = len(lines)
         noun = "vulnerability" if count == 1 else "vulnerabilities"
+        severities = {e["severity"] for e in entries}
+        if len(severities) == 1:
+            noun = f"{severities.pop()} {noun}"
         shown = lines[:MAX_LISTED] + (
             [f"... and {count - MAX_LISTED} more"] if count > MAX_LISTED else []
         )
@@ -217,7 +225,7 @@ class Scanner:
             Event(
                 EventType.CVE_FOUND,
                 f"{count} new {noun} in {stack.name}",
-                "\n".join(shown),
+                "\n".join(f"• {line}" for line in shown),
                 stack_id=stack.id,
                 stack_name=stack.name,
                 link=f"/stacks/{stack.id}?tab=vulnerabilities",
@@ -234,22 +242,45 @@ class Scanner:
                         for e in entries
                     ],
                 },
-                fields=per_service,
-                preformatted=True,
             )
         )
 
 
-def _line(entry: dict[str, Any], with_services: bool) -> str:
-    """`CVE-1 critical: curl, libcurl 7.80.0 (fixed in 7.81.0) in api, web`"""
+def _line(entry: dict[str, Any]) -> str:
+    """`CVE-1: curl, libcurl 7.80.0, fixed in 7.81.0 (api, web)`"""
     packages: dict[str, str] = entry["packages"]
+    names = {name: "Go stdlib" if name == "stdlib" else name for name in packages}
     versions = set(packages.values())
     if len(versions) == 1:
-        what = f"{', '.join(sorted(packages))} {versions.pop()}"
+        what = f"{', '.join(sorted(names.values()))} {next(iter(versions))}"
     else:
-        what = ", ".join(f"{name} {version}" for name, version in sorted(packages.items()))
-    if entry["fixed"]:
-        what += f" (fixed in {', '.join(sorted(entry['fixed']))})"
-    if with_services:
-        what += f" in {', '.join(sorted(entry['services']))}"
-    return f"{entry['id']} {entry['severity']}: {what}"
+        what = ", ".join(f"{names[n]} {v}" for n, v in sorted(packages.items()))
+    if entry["binaries"]:
+        what += f" in {', '.join(sorted(entry['binaries']))}"
+    fixed = _fix_for(next(iter(versions)), entry["fixed"]) if len(versions) == 1 else None
+    if fixed:
+        what += f", fixed in {fixed}"
+    elif entry["fixed"]:
+        what += f", fixed in {', '.join(sorted(entry['fixed']))}"
+    else:
+        what += ", no fix yet"
+    return f"{entry['id']}: {what} ({', '.join(sorted(entry['services']))})"
+
+
+def _fix_for(installed: str, fixed: set[str]) -> str | None:
+    """The fixed version on the installed version's branch: Trivy lists one per branch."""
+    candidates = [v.strip() for text in fixed for v in text.split(",") if v.strip()]
+    if not candidates:
+        return None
+    numbers = re.findall(r"\d+", installed)
+
+    def shared(version: str) -> int:
+        n = 0
+        for a, b in zip(numbers, re.findall(r"\d+", version), strict=False):
+            if a != b:
+                break
+            n += 1
+        return n
+
+    best = max(candidates, key=shared)
+    return best if len(candidates) == 1 or shared(best) > 0 else ", ".join(candidates)

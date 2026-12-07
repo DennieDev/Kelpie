@@ -190,8 +190,8 @@ async def test_scans_running_images_and_announces_new_criticals(env: Env) -> Non
 
     [notice] = env.notices()
     assert notice["event"] == "cve.found"
-    assert notice["title"] == "1 new vulnerability in shop"
-    assert notice["text"] == "CVE-1 critical: openssl 3.0.1 (fixed in 3.0.2)"
+    assert notice["title"] == "1 new critical vulnerability in shop"
+    assert notice["text"] == "• CVE-1: openssl 3.0.1, fixed in 3.0.2 (web)"
     assert notice["data"]["services"] == {"web": "1"}
 
     # Recent scans are reused, and known vulnerabilities aren't announced again.
@@ -212,8 +212,8 @@ async def test_rescan_on_request_announces_only_new(env: Env) -> None:
 
     assert len(env.trivy.calls()) == 2
     titles = [n["title"] for n in env.notices()]
-    assert titles == ["1 new vulnerability in shop", "1 new vulnerability in shop"]
-    assert env.notices()[1]["text"].startswith("CVE-9 critical: zlib")
+    assert titles == ["1 new critical vulnerability in shop"] * 2
+    assert env.notices()[1]["text"].startswith("• CVE-9: zlib")
 
 
 @pytest.mark.postgres
@@ -265,7 +265,25 @@ async def test_announcement_lists_each_vulnerability_once(env: Env) -> None:
 
     assert len(env.trivy.calls()) == 1
     [notice] = env.notices()
-    assert notice["title"] == "1 new vulnerability in shop"
-    assert notice["text"] == "CVE-7 critical: curl, libcurl 3.0.1 (fixed in 3.0.2) in api, web"
+    assert notice["title"] == "1 new critical vulnerability in shop"
+    assert notice["text"] == "• CVE-7: curl, libcurl 3.0.1, fixed in 3.0.2 (api, web)"
     assert notice["data"]["services"] == {"api": "1", "web": "1"}
     assert notice["data"]["vulnerabilities"][0]["packages"] == {"curl": "3.0.1", "libcurl": "3.0.1"}
+
+
+@pytest.mark.postgres
+async def test_announcement_names_the_binary_and_the_matching_fix(env: Env) -> None:
+    go = vuln("CVE-5", "CRITICAL", package="stdlib", fixed="1.24.13, 1.25.7, 1.26.0-rc.3")
+    go["InstalledVersion"] = "v1.24.6"
+    scanned = report(vuln("CVE-6", "HIGH", fixed=None))
+    scanned["Results"].append({"Target": "usr/local/bin/gosu", "Vulnerabilities": [go]})
+    env.trivy.set(WEB, scanned)
+    env.scanner.notify_levels = {"critical", "high"}
+    await env.scan()
+
+    [notice] = env.notices()
+    assert notice["title"] == "2 new vulnerabilities in shop"
+    assert notice["text"] == (
+        "• CVE-5: Go stdlib v1.24.6 in gosu, fixed in 1.24.13 (web)\n"
+        "• CVE-6: openssl 3.0.1, no fix yet (web)"
+    )
