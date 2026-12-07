@@ -830,7 +830,7 @@ wheels = [
 
 [[package]]
 name = "kelpie"
-version = "0.2.12"
+version = "0.2.13"
 source = { editable = "." }
 dependencies = [
     { name = "aiodocker" },
