@@ -157,6 +157,8 @@ async def test_disk_alert_is_sent_once_and_recovers(env: Env) -> None:
     for percent in (85.0, 91.0, 95.0, 87.0, 84.0, 92.0):
         env.agents.responses["/stats"] = stats(("/", 50.0), ("/data", percent))
         await metrics.collect()
+        # Deliveries run concurrently; wait for each so they arrive in order.
+        await env.app.state.notifier.drain()
     assert await env.titles() == [
         "/data on host-n1 is 91% full",
         "/data on host-n1 is down to 84%",
