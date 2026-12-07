@@ -330,6 +330,7 @@ class StackEditor:
         full = {f"{stack.path}/{p}": c for p, c in changes.items()}
 
         if (mode or stack.edit_mode) == EditMode.PR:
+            token = await self._forge_token(repo)
             commit = await mirror.commit(tip, full, message, author, self.committer)
             branch = branch or f"kelpie/{stack.name}-{commit[:8]}"
             try:
@@ -337,7 +338,7 @@ class StackEditor:
                 url = await open_pull_request(
                     Forge(repo.forge),
                     repo.forge_api_url,
-                    await self._forge_token(repo),
+                    token,
                     repo.url,
                     head=branch,
                     base=repo.branch,

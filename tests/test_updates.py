@@ -278,6 +278,7 @@ async def test_failed_action_is_retried(make_env: Any) -> None:
     assert "forge token" in (env.events[0].error or "")
     assert (await env.check(stack))["api"].action_taken == "failed"
     assert len(env.events) == 1
+    assert env.origin.git("branch", "--list", "kelpie/*") == ""
 
 
 async def test_problems_are_recorded(make_env: Any) -> None:
