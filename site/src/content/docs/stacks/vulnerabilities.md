@@ -15,7 +15,9 @@ scan. Trivy reads the image straight from the registry, using the credentials un
 so nothing is pulled onto the server's Docker host.
 
 Trivy looks at OS packages and at language packages installed in the image, such as Go
-binaries, npm and Python packages, and Java archives.
+binaries, npm and Python packages, and Java archives. Images on a distribution release that is no longer
+supported, such as Alpine 3.15, get no OS package findings: Trivy has no data for them, so an
+empty result there doesn't mean the image is safe.
 
 ## When scans run
 
