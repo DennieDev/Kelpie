@@ -2,6 +2,7 @@
 import uuid
 from typing import Annotated
 
+import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -11,9 +12,18 @@ from sqlalchemy.orm import selectinload
 from kelpie.auth.access import Access
 from kelpie.config import Settings
 from kelpie.locks import LockTimeout
-from kelpie.models import DeployMode, Outcome, Revision, Role, Stack
+from kelpie.models import (
+    DeployMode,
+    Endpoint,
+    Outcome,
+    Repository,
+    Revision,
+    Role,
+    Stack,
+    StackType,
+)
 from kelpie.server.api.stacks import DeployOptions, RevisionOut, deploy_now, revision_out
-from kelpie.server.deps import DB, CurrentAccess, current_user
+from kelpie.server.deps import DB, AdminAccess, CurrentAccess, current_user
 from kelpie.sops import KEY_PATTERN, Sops
 from kelpie.stacks.editing import (
     EditConflict,
@@ -22,6 +32,7 @@ from kelpie.stacks.editing import (
     StackEditor,
     default_message,
 )
+from kelpie.stacks.settings import LOCAL_ENDPOINT, NAME_PATTERN, SETTINGS_FILE
 
 router = APIRouter(prefix="/api", tags=["editing"], dependencies=[Depends(current_user)])
 
@@ -51,6 +62,16 @@ class SaveFiles(BaseModel):
     validate_compose: bool = True
     # Deploy the new revision right away, whatever the stack's deploy mode.
     deploy: DeployOptions | None = None
+
+
+class NewStack(BaseModel):
+    name: str = Field(pattern=NAME_PATTERN.pattern)
+    repository_id: uuid.UUID
+    type: StackType = StackType.SWARM
+    endpoint: str | None = Field(default=None, pattern=NAME_PATTERN.pattern)
+    compose: str = Field(min_length=1, max_length=512 * 1024)
+    deploy: DeployMode = DeployMode.MANUAL
+    message: str | None = Field(default=None, max_length=5000)
 
 
 class SaveSecrets(BaseModel):
@@ -139,6 +160,54 @@ def conflict_response(exc: EditConflict) -> JSONResponse:
         },
         status_code=status.HTTP_409_CONFLICT,
     )
+
+
+@router.post("/stacks", response_model=SaveResult)
+async def create_stack(
+    body: NewStack, request: Request, db: DB, access: AdminAccess, editor: Editor
+) -> SaveResult | JSONResponse:
+    """Commit a new stack folder with a compose file and its kelpie.yaml."""
+    if await db.scalar(select(Stack).where(Stack.name == body.name, Stack.removed_at.is_(None))):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"A stack named {body.name} already exists.")
+    repo = await db.get(Repository, body.repository_id)
+    if repo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Repository not found.")
+    endpoint = None if body.endpoint == LOCAL_ENDPOINT else body.endpoint
+    if endpoint and not await db.scalar(select(Endpoint).where(Endpoint.name == endpoint)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Endpoint not found.")
+
+    settings: dict[str, str] = {"deploy": body.deploy.value}
+    if body.type == StackType.COMPOSE:
+        settings["type"] = body.type.value
+    if endpoint:
+        settings["endpoint"] = endpoint
+    files = {
+        "compose.yaml": body.compose,
+        SETTINGS_FILE: yaml.safe_dump(settings, sort_keys=False),
+    }
+    details: dict[str, object] = {
+        "repository": repo.name,
+        "type": body.type.value,
+        "endpoint": endpoint,
+    }
+    try:
+        result = await editor.add_stack(
+            repo.id, body.name, body.type, files, access.user, body.message or f"Add {body.name}"
+        )
+    except EditConflict as exc:
+        return conflict_response(exc)
+    except (EditError, LockTimeout) as exc:
+        access.audit(db, "stack.create", target=body.name, outcome=Outcome.FAILED, details=details)
+        await db.commit()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    access.audit(
+        db,
+        "stack.create",
+        target=body.name,
+        details=details | {"commit": result.commit, "pull_request": result.pull_request_url},
+    )
+    await db.commit()
+    return save_result(request, result)
 
 
 @router.get("/stacks/{stack_id}/files")

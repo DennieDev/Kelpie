@@ -11,6 +11,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from kelpie.process import Result
 from kelpie.server.app import create_app
 from tests.conftest import client_for, make_settings
 from tests.fakes import FakeReader
@@ -273,3 +274,62 @@ async def test_deploy_options_default_to_on(api: httpx.AsyncClient, origin: Repo
     stack = (await api.get("/api/stacks")).json()[0]
     queued = await api.post(f"/api/stacks/{stack['id']}/deploy", json={})
     assert (queued.json()["prune"], queued.json()["pull_images"]) == (True, True)
+
+
+async def test_create_stack(api: httpx.AsyncClient, origin: Repo) -> None:
+    repo = await create_repo(api, origin, poll_interval=0)
+    await api.post(f"/api/repositories/{repo['id']}/sync")
+    body = {"repository_id": repo["id"], "name": "blog", "type": "compose", "compose": COMPOSE}
+
+    response = await api.post("/api/stacks", json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["queued_deployments"] == 0
+    assert origin.show("stacks/blog/compose.yaml") == COMPOSE
+    assert origin.show("stacks/blog/kelpie.yaml") == "deploy: manual\ntype: compose\n"
+    assert origin.log("%s") == "Add blog"
+    stacks = {s["name"]: s for s in (await api.get("/api/stacks")).json()}
+    assert stacks["blog"]["type"] == "compose"
+    assert stacks["blog"]["last_good_revision"] is None
+
+    again = await api.post("/api/stacks", json=body)
+    assert again.status_code == 409
+
+
+async def test_create_stack_refuses_bad_input(api: httpx.AsyncClient, origin: Repo) -> None:
+    repo = await create_repo(api, origin, poll_interval=0)
+    await api.post(f"/api/repositories/{repo['id']}/sync")
+    head = origin.head()
+    body = {"repository_id": repo["id"], "name": "blog", "compose": COMPOSE}
+
+    for change, code in [
+        ({"name": "Blog"}, 422),
+        ({"name": "web"}, 409),
+        ({"repository_id": str(uuid.uuid4())}, 404),
+        ({"endpoint": "elsewhere"}, 404),
+    ]:
+        response = await api.post("/api/stacks", json=body | change)
+        assert response.status_code == code, (change, response.text)
+
+    cli = api.app.state.editor.cli  # type: ignore[attr-defined]
+    cli.config_result = Result(("docker",), 1, "", "services.web.image must be a string")
+    response = await api.post("/api/stacks", json=body)
+    assert response.status_code == 422
+    assert "image must be a string" in response.json()["detail"]
+    assert origin.head() == head
+
+
+async def test_create_the_first_stack_in_an_empty_repository(
+    api: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    empty = Repo(tmp_path / "empty")
+    repo = await create_repo(api, empty, poll_interval=0)
+    await api.post(f"/api/repositories/{repo['id']}/sync")
+
+    response = await api.post(
+        "/api/stacks",
+        json={"repository_id": repo["id"], "name": "blog", "compose": COMPOSE, "deploy": "auto"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["queued_deployments"] == 1
+    assert empty.show("stacks/blog/compose.yaml") == COMPOSE
+    assert [s["name"] for s in (await api.get("/api/stacks")).json()] == ["blog"]

@@ -30,6 +30,16 @@ The compose file is the first of `compose.yaml`, `compose.yml`, `docker-compose.
 `docker-compose.yml` that exists. Other files in the folder (configs, scripts) are available to
 the compose file through relative paths, as with `docker stack deploy`.
 
+## Creating a stack in Kelpie
+
+An admin can also start a stack from the Stacks page with **New stack**: pick a name, a
+repository, the type, and the endpoint, and write the compose file. Kelpie validates it and
+commits the folder with `compose.yaml` and a `kelpie.yaml` holding those settings, or opens a pull
+request if the repository takes changes that way. Add variables and secrets afterwards from the
+stack page.
+
+If no repository is set up yet, add one first. It can be a new, empty one, as described below.
+
 ## New and empty repositories
 
 A new, empty repository works. On the first sync Kelpie pushes a commit with the stacks folder

@@ -24,7 +24,10 @@
 	}
 </script>
 
-<h1>Stacks</h1>
+<div class="page-header">
+	<h1>Stacks</h1>
+	{#if can('admin')}<a class="button primary" href="/stacks/new">New stack</a>{/if}
+</div>
 <Status loading={stacks.loading && !stacks.data} error={stacks.error} />
 {#if unmanaged?.data?.length}
 	<p class="muted">
@@ -92,7 +95,13 @@
 			{:else}
 				<tr>
 					<td colspan="7" class="muted">
-						No stacks yet. <a href="/repositories">Add a repository</a> with one folder per stack.
+						No stacks yet.
+						{#if can('admin')}
+							<a href="/stacks/new">Create one</a>, or
+							<a href="/repositories">add a repository</a> that already has a folder per stack.
+						{:else}
+							An admin can create one or add a repository with a folder per stack.
+						{/if}
 					</td>
 				</tr>
 			{/each}

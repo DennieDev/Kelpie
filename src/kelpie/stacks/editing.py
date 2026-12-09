@@ -438,6 +438,7 @@ class StackEditor:
         user: User,
         message: str,
         secrets: dict[str, str] | None = None,
+        pr_body: str | None = None,
     ) -> EditResult:
         """Commit a new stack folder, the way edits to that stack would reach git.
 
@@ -477,7 +478,7 @@ class StackEditor:
                     message,
                     author_for(user),
                     tip,
-                    pr_body=f"Adds {name}, which was deployed without Kelpie until now.",
+                    pr_body=pr_body or f"Adds {name}.",
                 )
                 await db.commit()
                 return result

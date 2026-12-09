@@ -322,6 +322,7 @@ async def adopt(
             access.user,
             body.message or f"Add {name}",
             secrets=secrets,
+            pr_body=f"Adds {name}, which was deployed without Kelpie until now.",
         )
     except EditConflict as exc:
         return conflict_response(exc)
