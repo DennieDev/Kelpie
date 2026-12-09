@@ -110,6 +110,28 @@ RECENT_FAILURES = timedelta(minutes=10)
 STARTING = {"new", "pending", "assigned", "accepted", "preparing", "ready", "starting"}
 
 
+UPDATE_LABELS = {
+    "paused": "update paused",
+    "rollback_paused": "rollback paused",
+    "rollback_completed": "rolled back",
+}
+
+
+def recent_failures(row: ServiceRow, since: datetime) -> int:
+    """Tasks that failed since `since` and since the service's latest update started, so a
+    redeploy or restart that brought the service up clears earlier failures."""
+    if row.update_status and row.update_status.started_at:
+        since = max(since, row.update_status.started_at)
+    return sum(
+        1
+        for c in row.containers
+        if not c.current
+        and c.state in ("failed", "rejected")
+        and c.updated_at is not None
+        and c.updated_at > since
+    )
+
+
 def stack_health(rows: list[ServiceRow], now: datetime | None = None) -> StackHealth:
     if not rows:
         return StackHealth(state="stopped", problems=[])
@@ -123,16 +145,13 @@ def stack_health(rows: list[ServiceRow], now: datetime | None = None) -> StackHe
         starting_any = starting_any or starting > 0
         if row.replicas_desired is not None and running + starting < row.replicas_desired:
             problems.append(f"{row.name}: {running}/{row.replicas_desired} running")
-        restarts = sum(
-            1
-            for c in row.containers
-            if not c.current
-            and c.state in ("failed", "rejected")
-            and c.updated_at is not None
-            and c.updated_at > since
-        )
+        restarts = recent_failures(row, since)
         if restarts:
             problems.append(f"{row.name}: {restarts} failed in the last 10 minutes")
+        update = row.update_status
+        if update and update.state in UPDATE_LABELS:
+            detail = f": {update.message}" if update.message else ""
+            problems.append(f"{row.name}: {UPDATE_LABELS[update.state]}{detail}")
         exited = [c for c in row.containers if c.current and c.state in ("exited", "dead")]
         if exited and row.mode == "compose":
             problems.append(f"{row.name}: {len(exited)} exited")

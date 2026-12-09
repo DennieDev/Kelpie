@@ -12,6 +12,7 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from kelpie.auth.passwords import hash_password
+from kelpie.docker.views import UpdateStatus
 from kelpie.models import Repository, Role, RoleBinding, Stack, StackType, User
 from kelpie.server.api.containers import ContainerRow, ServiceRow, stack_health
 from kelpie.server.app import create_app
@@ -292,6 +293,33 @@ def test_stack_health_rules() -> None:
     )
     old = stack_health([row("job", 1, 1, task_row("failed", False, 30))])
     assert old.state == "healthy"
+
+
+def test_failures_before_the_latest_update_are_left_out() -> None:
+    failed = row("web", 1, 1, task_row("failed", False, 5), task_row("failed", False, 1))
+    assert stack_health([failed]).problems == ["web: 2 failed in the last 10 minutes"]
+    failed.update_status = UpdateStatus(
+        state="completed",
+        message="update completed",
+        started_at=datetime.now(UTC) - timedelta(minutes=3),
+        completed_at=datetime.now(UTC) - timedelta(minutes=2),
+    )
+    assert stack_health([failed]).problems == ["web: 1 failed in the last 10 minutes"]
+
+
+def test_paused_update_is_a_problem() -> None:
+    paused = row("web", 2, 1)
+    paused.update_status = UpdateStatus(
+        state="paused",
+        message="update paused due to failure or early termination of task x",
+        started_at=None,
+        completed_at=None,
+    )
+    health = stack_health([paused])
+    assert (health.state, health.problems) == (
+        "degraded",
+        ["web: update paused: update paused due to failure or early termination of task x"],
+    )
 
 
 def test_tasks_still_starting_are_not_problems() -> None:

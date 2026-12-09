@@ -39,8 +39,10 @@
 		return s.replicas_desired == null || (s.replicas_running ?? 0) >= s.replicas_desired;
 	}
 
+	// Failures before the latest update (a redeploy or restart) started are left out.
 	function recentFailures(s: ServiceRow): number {
-		const since = Date.now() - RECENT_MS;
+		const updated = s.update_status?.started_at;
+		const since = Math.max(Date.now() - RECENT_MS, updated ? new Date(updated).getTime() : 0);
 		return s.containers.filter(
 			(c) =>
 				!c.current &&
