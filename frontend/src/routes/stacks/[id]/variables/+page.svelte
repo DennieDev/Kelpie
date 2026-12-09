@@ -55,6 +55,13 @@ secrets:
 	const dirty = $derived(Object.keys(edits).length > 0 || removed.length > 0);
 	const shown = $derived([...new Set([...keys, ...Object.keys(edits)])].sort());
 
+	function usedSecret(key: string): boolean {
+		return (
+			referenced(compose, key) ||
+			new RegExp(`^\\s*environment:\\s*["']?${key}["']?\\s*$`, 'm').test(compose)
+		);
+	}
+
 	async function load(reveal = false) {
 		error = undefined;
 		try {
@@ -217,17 +224,18 @@ secrets:
 		</p>
 	{:else}
 		<p class="intro">
-			Encrypted with SOPS in <code>{stack?.path}/secrets.env</code> and decrypted only when deploying.
-			For passwords, tokens and keys.
+			For passwords, tokens and keys. Encrypted with SOPS in <code>{stack?.path}/secrets.env</code>
+			and decrypted only when deploying. Use one like a plain variable, for instance
+			<code>{'API_KEY: ${API_KEY}'}</code> under <code>environment:</code>; nothing else is needed.
 		</p>
 		<details class="help">
-			<summary>Using them in the compose file</summary>
+			<summary>Passing one as a file instead</summary>
 			<p>A service gets a value in one of two ways, shown here for <code>DB_PASSWORD</code> and <code>API_KEY</code>:</p>
 			<pre class="example">{EXAMPLE}</pre>
 			<p>
-				Prefer the first: the value reaches the container as a file and stays out of
-				<code>docker inspect</code>. Use <code>{'${KEY}'}</code> for programs that can only read
-				environment variables.
+				The first turns the value into a Swarm secret: it reaches the container as a file and stays
+				out of <code>docker inspect</code>. Use it for programs that can read a password from a
+				file, often through a variable ending in <code>_FILE</code>.
 			</p>
 			{#if sops?.recipient}
 				<p>
@@ -253,7 +261,12 @@ secrets:
 			<tbody>
 				{#each shown as key (key)}
 					<tr class:removed={removed.includes(key)}>
-						<td><code>{key}</code></td>
+						<td>
+							<code>{key}</code>
+							{#if compose && keys.includes(key) && !usedSecret(key)}
+								<span class="unused" title="Add {'${' + key + '}'} to the compose file to use it">unused</span>
+							{/if}
+						</td>
 						<td>
 							{#if removed.includes(key)}
 								<span class="muted">will be removed</span>
