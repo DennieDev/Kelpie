@@ -93,3 +93,39 @@ it('expands and collapses all services', async () => {
 	await fireEvent.click(screen.getByLabelText('Hide the tasks of every service'));
 	expect(screen.queryByText('api.1')).toBeNull();
 });
+
+it('marks the services that drifted from the last deploy', () => {
+	render(StackServices, {
+		props: {
+			stackId: 's1',
+			data: healthy(),
+			operator: false,
+			drift: ['web: replicas changed from 1 to 3', 'cache: service was removed'],
+			onchange: () => {}
+		}
+	});
+	expect(screen.getAllByText('drifted')).toHaveLength(1);
+	expect(screen.getByText('drifted').closest('tr')?.textContent).toContain('web');
+});
+
+it('offers scaling only for replicated services', () => {
+	const global = { ...service('agent', [task('agent.1', 'running')]), mode: 'global' };
+	render(StackServices, {
+		props: {
+			stackId: 's1',
+			data: stack(service('api', [task('api.1', 'running')]), global),
+			operator: true,
+			onchange: () => {}
+		}
+	});
+	expect(screen.getByTitle('Scale api')).toBeTruthy();
+	expect(screen.queryByTitle('Scale agent')).toBeNull();
+	expect(screen.getByTitle('Remove api')).toBeTruthy();
+	expect(screen.getByTitle('Remove agent')).toBeTruthy();
+});
+
+it('leaves scaling and removing to operators', () => {
+	show(healthy());
+	expect(screen.queryByTitle('Scale api')).toBeNull();
+	expect(screen.queryByTitle('Remove api')).toBeNull();
+});

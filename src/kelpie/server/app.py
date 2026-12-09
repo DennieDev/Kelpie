@@ -62,8 +62,8 @@ from kelpie.server.api import endpoints as endpoints_api
 from kelpie.server.api import live as live_api
 from kelpie.server.api import metrics as metrics_api
 from kelpie.server.api import notifications as notifications_api
+from kelpie.server.api import operations as operations_api
 from kelpie.server.api import registries as registries_api
-from kelpie.server.api import restart as restart_api
 from kelpie.server.api import scans as scans_api
 from kelpie.server.api import tokens as tokens_api
 from kelpie.server.api import updates as updates_api
@@ -339,7 +339,7 @@ def create_app(
     app.include_router(updates_api.router)
     app.include_router(scans_api.router)
     app.include_router(notifications_api.router)
-    app.include_router(restart_api.router)
+    app.include_router(operations_api.router)
     app.include_router(endpoints_api.router)
     app.include_router(endpoints_api.ws_router)
     app.include_router(agents_api.router)

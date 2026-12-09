@@ -91,3 +91,14 @@ plain lists such as environment variables is ignored.
 
 Kelpie doesn't correct drift on its own. Deploying the stack again puts it back. Compose
 projects aren't checked for drift yet.
+
+## Scaling and removing services
+
+Operators can scale a replicated Swarm service or remove a single service, from the stack's
+service list or the service's page. Neither changes git: the next deploy of the stack sets the
+replicas back and brings removed services back. Until then the change shows as drift, checked
+right away rather than at the next interval, so the stack is flagged and the drift notification
+goes out. Both are recorded in the audit log.
+
+Global services and jobs can't be scaled. Compose services can't be scaled or removed this way,
+and neither can the services of the stack Kelpie itself runs in be removed.

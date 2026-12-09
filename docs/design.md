@@ -209,6 +209,10 @@ with the stack's label that the stack doesn't define. `docker service update --f
 restarts tasks and is not drift, and the order of plain lists such as environment variables is
 ignored. Compose projects are not checked yet.
 
+Operators can scale a replicated Swarm service or remove one service from the UI. These are
+runtime changes, not commits: the next deploy undoes them. Kelpie checks drift for the stack
+straight after, so the change is flagged and announced at once instead of after the interval.
+
 ## Git sync
 
 ### Inbound (git to Kelpie)
@@ -350,7 +354,7 @@ cached for 15 minutes.
 | Role | Can |
 |---|---|
 | Viewer | See stacks, services, logs, and deploy history. |
-| Operator | Everything Viewer can, plus deploy, approve, roll back, restart, and open terminals. |
+| Operator | Everything Viewer can, plus deploy, approve, roll back, restart, scale and remove services, and open terminals. |
 | Editor | Everything Operator can, plus edit stacks and reveal or edit secrets. |
 | Admin | Everything, including endpoints, repositories, registries, users, and settings. |
 

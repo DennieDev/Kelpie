@@ -44,6 +44,10 @@ class DockerCli(Protocol):
 
     async def restart_containers(self, ids: list[str]) -> Result: ...
 
+    async def scale_service(self, name: str, replicas: int) -> Result: ...
+
+    async def remove_service(self, name: str) -> Result: ...
+
 
 class SubprocessDockerCli:
     def __init__(self, docker_host: str | None, timeout: float) -> None:
@@ -135,4 +139,17 @@ class SubprocessDockerCli:
     async def restart_containers(self, ids: list[str]) -> Result:
         return await run(
             ["docker", "restart", *ids], env=self.env, timeout=self.timeout, check=False
+        )
+
+    async def scale_service(self, name: str, replicas: int) -> Result:
+        return await run(
+            ["docker", "service", "scale", "--detach", f"{name}={replicas}"],
+            env=self.env,
+            timeout=self.timeout,
+            check=False,
+        )
+
+    async def remove_service(self, name: str) -> Result:
+        return await run(
+            ["docker", "service", "rm", name], env=self.env, timeout=self.timeout, check=False
         )

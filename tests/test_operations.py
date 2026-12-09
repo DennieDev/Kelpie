@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import socket
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -10,7 +11,9 @@ from pydantic import SecretStr
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from kelpie.deploy.drift import snapshot
 from kelpie.edge.hub import EndpointOffline, Target
+from kelpie.locks import try_lock
 from kelpie.models import (
     AuditEntry,
     Deployment,
@@ -28,7 +31,7 @@ from kelpie.retention import Retention, forget_removed_stacks, prune
 from kelpie.server.app import create_app
 from tests import test_access
 from tests.conftest import client_for, make_settings
-from tests.fakes import FakeReader
+from tests.fakes import SERVICE_WEB, FakeReader
 from tests.test_access import World, login
 from tests.test_pipeline import FakeCli
 
@@ -180,6 +183,99 @@ async def test_failed_restart_is_reported(env: Env, world: World) -> None:
     assert response.json()["detail"] == "no such service"
     [entry] = await world.audit("service.restart")
     assert entry.outcome == Outcome.FAILED
+
+
+async def test_scale_a_service(env: Env, world: World) -> None:
+    await world.user("otto", (Role.OPERATOR, world.shop))
+    await world.user("vera", (Role.VIEWER, world.shop))
+
+    await login(env.api, "vera")
+    response = await env.api.post("/api/services/svc1/scale", json={"replicas": 3})
+    assert response.status_code == 403
+
+    await login(env.api, "otto")
+    response = await env.api.post("/api/services/svc1/scale", json={"replicas": -1})
+    assert response.status_code == 422
+    response = await env.api.post("/api/services/svc1/scale", json={"replicas": 3})
+    assert response.status_code == 204
+    assert env.cli.calls == ["scale-service shop_web 3"]
+    entries = await world.audit("service.scale")
+    assert [(e.outcome, e.target) for e in entries] == [
+        ("denied", "shop_web"),
+        ("success", "shop_web"),
+    ]
+    assert entries[1].details == {"replicas": 3}
+
+
+async def test_global_services_are_not_scaled(env: Env, world: World) -> None:
+    await world.user("ada", (Role.ADMIN, None))
+    await login(env.api, "ada")
+    response = await env.api.post("/api/services/svc2/scale", json={"replicas": 3})
+    assert response.status_code == 409
+    assert env.cli.calls == []
+
+
+async def test_remove_a_service(env: Env, world: World) -> None:
+    await world.user("otto", (Role.OPERATOR, world.shop))
+    await login(env.api, "otto")
+    assert (await env.api.delete("/api/services/svc2")).status_code == 403
+    assert (await env.api.delete("/api/services/svc1")).status_code == 204
+    assert env.cli.calls == ["remove-service shop_web"]
+    entries = await world.audit("service.remove")
+    assert [(e.outcome, e.target, e.stack_id) for e in entries] == [
+        ("denied", "agent", None),
+        ("success", "shop_web", world.shop),
+    ]
+
+
+async def test_kelpies_own_services_are_not_removed(env: Env, world: World) -> None:
+    env.reader.container_inspect[socket.gethostname()] = {
+        "Config": {
+            "Labels": {
+                "com.docker.stack.namespace": "shop",
+                "com.docker.swarm.service.name": "shop_server",
+            }
+        }
+    }
+    await world.user("ada", (Role.ADMIN, None))
+    await login(env.api, "ada")
+    response = await env.api.delete("/api/services/svc1")
+    assert response.status_code == 409
+    assert "the stack Kelpie runs in" in response.json()["detail"]
+    assert (await env.api.delete("/api/services/svc2")).status_code == 204
+    assert env.cli.calls == ["remove-service agent"]
+
+
+async def test_manual_changes_show_as_drift_at_once(env: Env, world: World) -> None:
+    deployed = snapshot([SERVICE_WEB], "shop")
+    deployed["web"]["Mode"] = {"Replicated": {"Replicas": 1}}
+    async with world.maker() as db:
+        await db.execute(update(Stack).where(Stack.id == world.shop).values(deployed_spec=deployed))
+        await db.commit()
+    await world.user("otto", (Role.OPERATOR, world.shop))
+    await login(env.api, "otto")
+
+    response = await env.api.post("/api/services/svc1/scale", json={"replicas": 2})
+    assert response.status_code == 204
+    async with world.maker() as db:
+        stack = await db.get(Stack, world.shop)
+        assert stack is not None
+        assert stack.drift == ["web: replicas changed from 1 to 2"]
+        assert stack.drift_checked_at is not None
+
+
+async def test_service_changes_wait_for_a_deploy(env: Env, world: World) -> None:
+    await world.user("otto", (Role.OPERATOR, world.shop))
+    await login(env.api, "otto")
+    engine = create_async_engine(world.url)
+    try:
+        async with try_lock(engine, f"deploy:{world.shop}"):
+            assert (await env.api.delete("/api/services/svc1")).status_code == 409
+            response = await env.api.post("/api/services/svc1/scale", json={"replicas": 0})
+            assert response.status_code == 409
+    finally:
+        await engine.dispose()
+    assert env.cli.calls == []
 
 
 async def mark_removed(world: World, stack_id: uuid.UUID) -> None:

@@ -111,6 +111,14 @@ class FakeCli:
         self.calls.append(f"restart-containers {' '.join(ids)}")
         return _ok()
 
+    async def scale_service(self, name: str, replicas: int) -> Result:
+        self.calls.append(f"scale-service {name} {replicas}")
+        return _ok()
+
+    async def remove_service(self, name: str) -> Result:
+        self.calls.append(f"remove-service {name}")
+        return _ok()
+
 
 def converged_service(stack: str) -> dict[str, Any]:
     return {

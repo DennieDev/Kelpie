@@ -12,6 +12,7 @@
 		endpoint = null,
 		data,
 		operator,
+		drift = [],
 		deploying = false,
 		onchange
 	}: {
@@ -20,6 +21,8 @@
 		endpoint?: string | null;
 		data: StackContainers;
 		operator: boolean;
+		// How the running services differ from the last deploy, one "service: change" per line.
+		drift?: string[];
 		// A deployment of this stack is under way: every service is opened to follow it.
 		deploying?: boolean;
 		onchange: () => void;
@@ -34,6 +37,15 @@
 	let toggled = $state<Record<string, boolean>>({});
 	let busy = $state<string | undefined>();
 	let message = $state<{ text: string; error: boolean } | undefined>();
+	let scaling = $state<{ name: string; replicas: number } | undefined>();
+
+	function changes(s: ServiceRow): string[] {
+		return drift.filter((line) => line.startsWith(`${s.name}: `));
+	}
+
+	function scalable(s: ServiceRow): boolean {
+		return s.mode === 'replicated' && s.service_id != null;
+	}
 
 	function healthy(s: ServiceRow): boolean {
 		return s.replicas_desired == null || (s.replicas_running ?? 0) >= s.replicas_desired;
@@ -111,19 +123,44 @@
 		return times.length ? times.reduce((a, b) => (a > b ? a : b)) : null;
 	}
 
-	async function restart(s: ServiceRow) {
-		if (!confirm(`Restart ${s.name}?`)) return;
+	async function act(s: ServiceRow, done: string, call: () => Promise<unknown>) {
 		busy = s.name;
 		message = undefined;
 		try {
-			await api.post(`/stacks/${stackId}/services/${encodeURIComponent(s.name)}/restart`);
-			message = { text: `Restarting ${s.name}.`, error: false };
+			await call();
+			message = { text: done, error: false };
 			onchange();
 		} catch (e) {
 			message = { text: errorMessage(e), error: true };
 		} finally {
 			busy = undefined;
 		}
+	}
+
+	async function restart(s: ServiceRow) {
+		if (!confirm(`Restart ${s.name}?`)) return;
+		await act(s, `Restarting ${s.name}.`, () =>
+			api.post(`/stacks/${stackId}/services/${encodeURIComponent(s.name)}/restart`)
+		);
+	}
+
+	async function scale(s: ServiceRow, event: SubmitEvent) {
+		event.preventDefault();
+		if (!scaling || !s.service_id) return;
+		const replicas = scaling.replicas;
+		scaling = undefined;
+		await act(s, `Scaling ${s.name} to ${replicas}. The next deploy sets it back.`, () =>
+			api.post(withEndpoint(`/services/${s.service_id}/scale`, endpoint), { replicas })
+		);
+	}
+
+	async function remove(s: ServiceRow) {
+		if (!s.service_id) return;
+		const question = `Remove ${s.name}? Its tasks stop now. The next deploy of this stack brings it back.`;
+		if (!confirm(question)) return;
+		await act(s, `Removed ${s.name}. The next deploy brings it back.`, () =>
+			api.delete(withEndpoint(`/services/${s.service_id}`, endpoint))
+		);
 	}
 </script>
 
@@ -188,6 +225,9 @@
 							{#if failures}
 								<Badge value="restarting" tone="bad" />
 							{/if}
+							{#if changes(s).length}
+								<span title={changes(s).join('\n')}><Badge value="drifted" tone="warn" /></span>
+							{/if}
 							{#if starting(s)}
 								<Badge value="{starting(s)} starting" tone="warn" />
 							{/if}
@@ -202,10 +242,25 @@
 					</td>
 					<td><code>{s.image}</code></td>
 					<td>
-						<Badge
-							value={scheduling(s)}
-							tone={healthy(s) ? (failures ? 'warn' : 'ok') : s.replicas_running ? 'warn' : 'bad'}
-						/>
+						{#if scaling?.name === s.name}
+							<form class="scale" onsubmit={(e) => scale(s, e)}>
+								<input
+									type="number"
+									min="0"
+									max="1000"
+									required
+									aria-label="Replicas of {s.name}"
+									bind:value={scaling.replicas}
+								/>
+								<button type="submit">Scale</button>
+								<button type="button" onclick={() => (scaling = undefined)}>Cancel</button>
+							</form>
+						{:else}
+							<Badge
+								value={scheduling(s)}
+								tone={healthy(s) ? (failures ? 'warn' : 'ok') : s.replicas_running ? 'warn' : 'bad'}
+							/>
+						{/if}
 					</td>
 					<td>
 						{#each s.ports as p (`${p.published}/${p.target}/${p.protocol}`)}
@@ -233,6 +288,26 @@
 								>
 									<Icon name="restart" size={15} />
 								</button>
+								{#if scalable(s)}
+									<button
+										class="icon"
+										onclick={() => (scaling = { name: s.name, replicas: s.replicas_desired ?? 1 })}
+										disabled={busy === s.name}
+										title="Scale {s.name}"
+									>
+										<Icon name="scale" size={15} />
+									</button>
+								{/if}
+								{#if s.service_id && s.mode !== 'compose'}
+									<button
+										class="icon"
+										onclick={() => remove(s)}
+										disabled={busy === s.name}
+										title="Remove {s.name}"
+									>
+										<Icon name="trash" size={15} />
+									</button>
+								{/if}
 							{/if}
 						</span>
 					</td>
@@ -379,6 +454,14 @@
 		background: var(--accent-soft);
 		color: var(--accent);
 		text-decoration: none;
+	}
+	.scale {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+	}
+	.scale input {
+		width: 4.5rem;
 	}
 	tr.service.open td {
 		border-bottom-color: transparent;

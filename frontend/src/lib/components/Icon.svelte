@@ -25,6 +25,7 @@
 		menu: 'M4 6h16M4 12h16M4 18h16',
 		chevron: 'M9 6l6 6-6 6',
 		file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
+		scale: 'M7 4v16M3 8l4-4 4 4M3 16l4 4 4-4M14 6h7M14 12h7M14 18h7',
 		trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
 		plus: 'M12 5v14M5 12h14',
 		undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',

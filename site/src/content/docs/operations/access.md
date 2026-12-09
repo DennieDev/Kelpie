@@ -27,7 +27,7 @@ groups, then give the groups a role, either on everything or on single stacks:
 | Role | Can |
 | --- | --- |
 | viewer | See stacks, services, logs, and history. |
-| operator | Also deploy, approve, roll back, restart, and open terminals. |
+| operator | Also deploy, approve, roll back, restart, scale and remove services, and open terminals. |
 | editor | Also edit files and secrets, and see services' environment variables. |
 | admin | Everything, including repositories and access. |
 

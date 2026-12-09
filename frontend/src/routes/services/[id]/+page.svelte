@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '#lib/api.ts';
 	import Crumbs from '#lib/components/Crumbs.svelte';
@@ -41,6 +42,43 @@
 		}
 	}
 
+	let scaleTo = $state<number | undefined>();
+	let scaled = $state<number | undefined>();
+
+	async function scale(event: SubmitEvent) {
+		event.preventDefault();
+		if (scaleTo == null) return;
+		const replicas = scaleTo;
+		restarting = true;
+		restartError = undefined;
+		try {
+			await api.post(withEndpoint(`/services/${id}/scale`, endpoint), { replicas });
+			scaleTo = undefined;
+			scaled = replicas;
+			await Promise.all([service.refresh(), tasks.refresh()]);
+		} catch (e) {
+			restartError = errorMessage(e);
+		} finally {
+			restarting = false;
+		}
+	}
+
+	async function remove() {
+		const s = service.data;
+		if (!s) return;
+		const back = s.stack && stackId ? ' The next deploy of its stack brings it back.' : '';
+		if (!confirm(`Remove ${s.name}? Its tasks stop now.${back}`)) return;
+		restarting = true;
+		restartError = undefined;
+		try {
+			await api.delete(withEndpoint(`/services/${id}`, endpoint));
+			await goto(stackId ? `/stacks/${stackId}` : withEndpoint('/services', endpoint));
+		} catch (e) {
+			restartError = errorMessage(e);
+			restarting = false;
+		}
+	}
+
 	let showHistory = $state(false);
 	let showEnv = $state(false);
 
@@ -68,13 +106,37 @@
 		</div>
 		{#if can('operator', stackId)}
 			<div class="toolbar">
+				{#if scaleTo != null}
+					<form class="scale" onsubmit={scale}>
+						<input
+							type="number"
+							min="0"
+							max="1000"
+							required
+							aria-label="Replicas"
+							bind:value={scaleTo}
+						/>
+						<button type="submit" class="primary" disabled={restarting}>Scale</button>
+						<button type="button" onclick={() => (scaleTo = undefined)}>Cancel</button>
+					</form>
+				{:else if s.mode === 'replicated'}
+					<button onclick={() => (scaleTo = s.replicas_desired ?? 1)} disabled={restarting}>
+						<Icon name="scale" size={14} />Scale
+					</button>
+				{/if}
 				<button onclick={restart} disabled={restarting}>
 					<Icon name="restart" size={14} />Restart
+				</button>
+				<button onclick={remove} disabled={restarting}>
+					<Icon name="trash" size={14} />Remove
 				</button>
 			</div>
 		{/if}
 	</div>
 	{#if restartError}<p class="error">{restartError}</p>{/if}
+	{#if scaled != null && stackId}
+		<p class="muted">Scaled to {scaled}. The next deploy of {s.stack} sets it back to what git says.</p>
+	{/if}
 
 	<div class="panel">
 		<dl class="kv">
@@ -222,6 +284,14 @@
 {/if}
 
 <style>
+	.scale {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.scale input {
+		width: 5rem;
+	}
 	.toggle {
 		font-weight: 400;
 		font-size: 0.85rem;

@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 from kelpie.agents.pool import Agents
 from kelpie.deploy.drift import compare
 from kelpie.docker.client import ClusterReader, DockerUnavailable, NotSwarmManager
-from kelpie.docker.views import STACK_LABEL
+from kelpie.docker.views import STACK_LABEL, Obj
 from kelpie.edge.hub import EdgeHub, EndpointOffline, Target
 from kelpie.locks import try_lock
 from kelpie.models import (
@@ -34,6 +34,26 @@ UPDATE_EVENTS = {
     "pr_opened": (EventType.UPDATE_PR, "pull request opened"),
     "notified": (EventType.UPDATE_AVAILABLE, "available"),
 }
+
+
+def record_drift(stack: Stack, services: list[Obj], notify: Callable[[Event], None]) -> None:
+    """Store how the running services differ from the last deploy, and announce new drift."""
+    drift = compare(stack.deployed_spec or {}, services, stack.name)
+    if drift and drift != (stack.drift or []):
+        notify(
+            Event(
+                EventType.DRIFT,
+                f"{stack.name} drifted from its last deploy",
+                "\n".join(drift[:10]),
+                stack_id=stack.id,
+                stack_name=stack.name,
+                link=f"/stacks/{stack.id}",
+                data={"differences": drift},
+                preformatted=True,
+            )
+        )
+    stack.drift = drift
+    stack.drift_checked_at = datetime.now(UTC)
 
 
 def update_event(update: UpdateEvent) -> Event | None:
@@ -152,22 +172,7 @@ class Monitor:
                     except (DockerUnavailable, NotSwarmManager) as exc:
                         log.warning("Drift check of %s skipped: %s", stack.name, exc)
                         continue
-                    drift = compare(stack.deployed_spec or {}, services, stack.name)
-                    if drift and drift != (stack.drift or []):
-                        self.notifier.emit(
-                            Event(
-                                EventType.DRIFT,
-                                f"{stack.name} drifted from its last deploy",
-                                "\n".join(drift[:10]),
-                                stack_id=stack.id,
-                                stack_name=stack.name,
-                                link=f"/stacks/{stack.id}",
-                                data={"differences": drift},
-                                preformatted=True,
-                            )
-                        )
-                    stack.drift = drift
-                    stack.drift_checked_at = datetime.now(UTC)
+                    record_drift(stack, services, self.notifier.emit)
                 await db.commit()
 
     async def announce_approvals(self) -> None:
