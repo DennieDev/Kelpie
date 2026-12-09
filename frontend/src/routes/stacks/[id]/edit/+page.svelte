@@ -134,7 +134,17 @@
 			conflict = undefined;
 			askingDeploy = false;
 			reviewing = false;
-			if (result.deployment_id) await goto(`/stacks/${id}`);
+			if (!result.pull_request_url) {
+				await goto(`/stacks/${id}`, {
+					state: {
+						saved: {
+							commit: result.commit,
+							branch: result.branch,
+							queued: result.queued_deployments
+						}
+					}
+				});
+			}
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409) {
 				const body = e.body as ConflictBody;

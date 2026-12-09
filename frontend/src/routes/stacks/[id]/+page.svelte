@@ -260,6 +260,13 @@
 			{#each health.problems as problem (problem)}<span>{problem}</span>{/each}
 		</div>
 	{/if}
+	{#if page.state.saved}
+		{@const saved = page.state.saved}
+		<p class="muted">
+			Committed <code>{saved.commit.slice(0, 10)}</code> to <code>{saved.branch}</code>.
+			{#if saved.queued}A deployment is queued.{/if}
+		</p>
+	{/if}
 	{#if restarted}<p class="muted">Restart started.</p>{/if}
 
 	{#if s.removed_at}
