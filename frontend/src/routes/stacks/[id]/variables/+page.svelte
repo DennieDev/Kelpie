@@ -50,6 +50,7 @@ secrets:
 	let edits = $state<Record<string, string>>({});
 	let removed = $state<string[]>([]);
 	let newKey = $state('');
+	let newValue = $state('');
 	let message = $state('');
 	let busy = $state(false);
 	const dirty = $derived(Object.keys(edits).length > 0 || removed.length > 0);
@@ -146,9 +147,10 @@ secrets:
 			return;
 		}
 		error = undefined;
-		edits[key] = '';
+		edits[key] = newValue;
 		removed = removed.filter((k) => k !== key);
 		newKey = '';
+		newValue = '';
 	}
 
 	function remove(key: string) {
@@ -297,6 +299,14 @@ secrets:
 						<td colspan="3">
 							<form class="add" onsubmit={(e) => { e.preventDefault(); add(); }}>
 								<input bind:value={newKey} placeholder="NEW_NAME" aria-label="New encrypted variable name" />
+								<input
+									class="grow"
+									type="password"
+									bind:value={newValue}
+									placeholder="value"
+									autocomplete="new-password"
+									aria-label="New encrypted variable value"
+								/>
 								<button disabled={!newKey.trim()}>Add</button>
 							</form>
 						</td>
