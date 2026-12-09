@@ -111,3 +111,8 @@ def test_connection_failure_means_docker_unavailable() -> None:
     error = aiodocker.DockerError(900, {"message": "Cannot connect to Docker Engine"})
     assert isinstance(_translate(error), DockerUnavailable)
     assert isinstance(_translate(aiodocker.DockerError(404, {"message": "nope"})), NotFound)
+
+
+def test_task_time_is_when_its_state_changed() -> None:
+    rewritten = {**TASKS[0], "UpdatedAt": "2026-12-08T07:33:33Z"}
+    assert views.task(rewritten, {}).updated_at.isoformat() == "2026-11-22T09:00:00+00:00"

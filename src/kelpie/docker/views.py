@@ -308,7 +308,9 @@ def task(raw: Obj, node_names: Mapping[str, str]) -> Task:
         error=status.get("Err") or None,
         exit_code=_get(status, "ContainerStatus", "ExitCode"),
         container_id=_get(status, "ContainerStatus", "ContainerID"),
-        updated_at=raw.get("UpdatedAt") or status["Timestamp"],
+        # Not UpdatedAt: Swarm rewrites old tasks, on a redeploy for one, which would make a
+        # failure from days ago look recent.
+        updated_at=status.get("Timestamp") or raw["UpdatedAt"],
     )
 
 
