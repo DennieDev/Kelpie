@@ -22,7 +22,13 @@ export function extensionsFor(path: string, readOnly = false): Extension[] {
 				borderRight: '1px solid var(--border)',
 				color: 'var(--muted)'
 			},
-			'.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--accent-soft)' }
+			'.cm-activeLineGutter': { backgroundColor: 'var(--accent-soft)' },
+			// See-through, since the selection is drawn on a layer behind the lines.
+			'.cm-activeLine': {
+				backgroundColor: 'color-mix(in srgb, var(--accent-soft) 50%, transparent)'
+			},
+			'.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':
+				{ backgroundColor: 'var(--selection)' }
 		})
 		),
 		readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
