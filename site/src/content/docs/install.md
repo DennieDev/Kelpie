@@ -22,8 +22,8 @@ definition. Generate the two keys first, and keep copies of these files outside 
 [Keys and backups](/operations/keys-and-backups/)):
 
 ```sh
-docker run --rm ghcr.io/denniedev/kelpie:0.2.18 generate-key > secret-key
-docker run --rm ghcr.io/denniedev/kelpie:0.2.18 generate-age-key > age-key
+docker run --rm ghcr.io/denniedev/kelpie:0.2.19 generate-key > secret-key
+docker run --rm ghcr.io/denniedev/kelpie:0.2.19 generate-age-key > age-key
 ```
 
 `age-key` holds the private key (the `AGE-SECRET-KEY-...` line) and, in a comment, its public
@@ -54,7 +54,7 @@ the data directories and deploy from the directory with the file:
 
 ```sh
 mkdir -p /data/kelpie/data /data/kelpie/postgres
-export KELPIE_IMAGE=ghcr.io/denniedev/kelpie:0.2.18
+export KELPIE_IMAGE=ghcr.io/denniedev/kelpie:0.2.19
 docker stack deploy -c docker-compose.yml kelpie
 ```
 
