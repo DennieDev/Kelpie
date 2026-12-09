@@ -294,6 +294,19 @@ def test_stack_health_rules() -> None:
     assert old.state == "healthy"
 
 
+def test_tasks_still_starting_are_not_problems() -> None:
+    first = stack_health(
+        [row("web", 0, 2, task_row("preparing", True, 0), task_row("pending", True, 0))]
+    )
+    assert (first.state, first.problems) == ("starting", [])
+    rolling = stack_health(
+        [row("web", 1, 2, task_row("running", True, 1), task_row("starting", True, 0))]
+    )
+    assert (rolling.state, rolling.problems) == ("starting", [])
+    one_short = stack_health([row("web", 0, 2, task_row("preparing", True, 0))])
+    assert (one_short.state, one_short.problems) == ("down", ["web: 0/2 running"])
+
+
 async def test_health_is_reported_per_stack(world: World) -> None:
     data = (await world.client.get(f"/api/stacks/{world.blog}/containers")).json()
     assert data["health"] == {

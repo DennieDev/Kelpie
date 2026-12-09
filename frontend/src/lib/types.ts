@@ -593,7 +593,7 @@ export interface ServiceRow {
 }
 
 export interface StackHealth {
-	state: 'healthy' | 'degraded' | 'down' | 'stopped';
+	state: 'healthy' | 'starting' | 'degraded' | 'down' | 'stopped';
 	problems: string[];
 }
 

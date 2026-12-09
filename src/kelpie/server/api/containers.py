@@ -91,7 +91,7 @@ class ServiceRow(BaseModel):
 
 
 class StackHealth(BaseModel):
-    # healthy, degraded, down, or stopped (nothing of the stack runs)
+    # healthy, starting, degraded, down, or stopped (nothing of the stack runs)
     state: str
     problems: list[str]
 
@@ -106,6 +106,8 @@ class StackContainers(BaseModel):
 
 # Failed tasks this recent mark a service as restarting.
 RECENT_FAILURES = timedelta(minutes=10)
+# Swarm task states before running: scheduled, pulling the image, or starting the container.
+STARTING = {"new", "pending", "assigned", "accepted", "preparing", "ready", "starting"}
 
 
 def stack_health(rows: list[ServiceRow], now: datetime | None = None) -> StackHealth:
@@ -113,11 +115,13 @@ def stack_health(rows: list[ServiceRow], now: datetime | None = None) -> StackHe
         return StackHealth(state="stopped", problems=[])
     since = (now or datetime.now(UTC)) - RECENT_FAILURES
     problems: list[str] = []
-    running_any = False
+    running_any = starting_any = False
     for row in rows:
         running = row.replicas_running or 0
+        starting = sum(1 for c in row.containers if c.current and c.state in STARTING)
         running_any = running_any or running > 0
-        if row.replicas_desired is not None and running < row.replicas_desired:
+        starting_any = starting_any or starting > 0
+        if row.replicas_desired is not None and running + starting < row.replicas_desired:
             problems.append(f"{row.name}: {running}/{row.replicas_desired} running")
         restarts = sum(
             1
@@ -132,9 +136,9 @@ def stack_health(rows: list[ServiceRow], now: datetime | None = None) -> StackHe
         exited = [c for c in row.containers if c.current and c.state in ("exited", "dead")]
         if exited and row.mode == "compose":
             problems.append(f"{row.name}: {len(exited)} exited")
-    if not running_any:
-        return StackHealth(state="down", problems=problems)
-    return StackHealth(state="degraded" if problems else "healthy", problems=problems)
+    if problems:
+        return StackHealth(state="degraded" if running_any else "down", problems=problems)
+    return StackHealth(state="starting" if starting_any else "healthy", problems=problems)
 
 
 class NetworkAddress(BaseModel):
