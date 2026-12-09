@@ -319,8 +319,8 @@
 		<div class="panel drift">
 			<strong>Drifted from the last deploy</strong>
 			<span class="muted">
-				· checked {ago(s.drift_checked_at)}. The running services were changed since the last
-				deploy: by hand, or scaled or removed here. Deploying again restores what git says.
+				· checked {ago(s.drift_checked_at)}. The running services no longer match the last deploy.
+				Deploying again restores what git says.
 			</span>
 			<ul>
 				{#each s.drift as line (line)}<li><code>{line}</code></li>{/each}
