@@ -48,7 +48,7 @@ RUN eval "expected=\$TRIVY_SHA256_${TARGETARCH}" \
 
 FROM python:3.14-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git openssh-client \
+    && apt-get install -y --no-install-recommends ca-certificates git openssh-client tini \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
@@ -69,5 +69,5 @@ LABEL org.opencontainers.image.title="Kelpie" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 EXPOSE 8000
-ENTRYPOINT ["kelpie"]
+ENTRYPOINT ["tini", "--", "kelpie"]
 CMD ["server"]
