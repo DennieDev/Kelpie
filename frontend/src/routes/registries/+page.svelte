@@ -100,8 +100,8 @@
 					<td>
 						<code>{r.host}</code>
 						{#if checks[r.id]}
-							{#if checks[r.id].ok}<div class="ok small">Login works.</div>
-							{:else}<div class="error small">{checks[r.id].error}</div>{/if}
+							{#if checks[r.id].ok}<div class="check ok small">Login works.</div>
+							{:else}<div class="check error small">{checks[r.id].error}</div>{/if}
 						{/if}
 					</td>
 					<td>{r.username}</td>
@@ -189,6 +189,11 @@
 	}
 	.ok {
 		color: var(--ok);
+	}
+	/* Line up with the text inside the padded <code> pill above, with some air between. */
+	.check {
+		margin-top: 0.3rem;
+		padding-left: 0.35rem;
 	}
 	@media (max-width: 900px) {
 		.intro {
