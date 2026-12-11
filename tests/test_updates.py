@@ -207,6 +207,27 @@ async def test_digest_mode_without_running_digest_starts_from_the_tag(make_env: 
     assert len(env.events) == 1
 
 
+async def test_fresh_check_sees_a_moved_tag_despite_the_cache(make_env: Any) -> None:
+    env: Env = make_env(compose("{mode: digest, action: commit}", f"{IMAGE}:latest"))
+    env.registry.push("acme/api", "latest", content="first")
+    stack = await env.setup()
+
+    api = (await env.check(stack))["api"]
+    assert api.status == "current"
+    assert api.seen_digest == digest_of("first")
+
+    env.registry.push("acme/api", "latest", content="second")
+    assert (await env.check(stack))["api"].status == "current"
+
+    api = {c.service: c for c in await env.checker.check(stack.id, fresh=True)}["api"]
+    assert api.status == "available"
+    assert api.candidate_ref == f"{IMAGE}:latest@{digest_of('second')}"
+    assert api.action_taken == "committed"
+    assert f"image: {IMAGE}:latest@{digest_of('second')}  # keep" in env.origin.show(
+        "stacks/api/compose.yaml"
+    )
+
+
 async def test_digest_mode_reads_compose_containers(make_env: Any) -> None:
     env: Env = make_env(compose("{mode: digest, action: notify}"))
     stack = await env.setup()

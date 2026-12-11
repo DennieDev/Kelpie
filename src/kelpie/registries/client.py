@@ -120,11 +120,16 @@ class RegistryClient:
         except httpx.HTTPError as exc:
             raise RegistryError(f"Can't reach {ref.registry}: {exc}") from exc
 
-    async def digest(self, ref: Reference, tag: str | None = None) -> str | None:
-        """The manifest digest a tag points to, or None if the tag doesn't exist."""
+    async def digest(
+        self, ref: Reference, tag: str | None = None, *, fresh: bool = False
+    ) -> str | None:
+        """The manifest digest a tag points to, or None if the tag doesn't exist.
+
+        `fresh` skips the cached answer and asks the registry again.
+        """
         tag = tag or ref.tag or "latest"
         key = ("digest", ref.registry, ref.repository, tag)
-        if (hit := self._cached(key)) is not None:
+        if not fresh and (hit := self._cached(key)) is not None:
             return str(hit) if hit else None
         response = await self._request(
             "HEAD", ref, f"{ref.repository}/manifests/{tag}", {"Accept": MANIFEST_TYPES}
@@ -147,9 +152,9 @@ class RegistryClient:
         self._cache[key] = (time.monotonic(), found)
         return found
 
-    async def tags(self, ref: Reference) -> list[str]:
+    async def tags(self, ref: Reference, *, fresh: bool = False) -> list[str]:
         key = ("tags", ref.registry, ref.repository)
-        if (hit := self._cached(key)) is not None:
+        if not fresh and (hit := self._cached(key)) is not None:
             return list(hit)
         found: list[str] = []
         path: str | None = f"{ref.repository}/tags/list?n=1000"

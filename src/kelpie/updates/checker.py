@@ -128,7 +128,9 @@ class UpdateChecker:
             return {}
         return {service: i.digest for service, i in images.items() if i.digest}
 
-    async def _evaluate(self, entry: ServicePolicy, running: str | None) -> Finding:
+    async def _evaluate(
+        self, entry: ServicePolicy, running: str | None, fresh: bool = False
+    ) -> Finding:
         finding = Finding(entry.service, entry, entry.image)
         if entry.error or entry.policy is None:
             finding.status, finding.error = ERROR, entry.error
@@ -148,9 +150,9 @@ class UpdateChecker:
         candidate: Reference | None
         try:
             if policy.mode == Mode.VERSION:
-                candidate = await self._newer_version(ref, policy)
+                candidate = await self._newer_version(ref, policy, fresh)
             else:
-                candidate, finding.seen = await self._newer_digest(ref, running)
+                candidate, finding.seen = await self._newer_digest(ref, running, fresh)
         except (RegistryError, ValueError) as exc:
             finding.status, finding.error = ERROR, str(exc)
             return finding
@@ -158,21 +160,23 @@ class UpdateChecker:
             finding.status, finding.candidate = AVAILABLE, str(candidate)
         return finding
 
-    async def _newer_version(self, ref: Reference, policy: Policy) -> Reference | None:
+    async def _newer_version(
+        self, ref: Reference, policy: Policy, fresh: bool = False
+    ) -> Reference | None:
         if not ref.tag:
             raise ValueError("Version updates need a tag on the image.")
-        tag = newer_tag(ref.tag, await self.registry.tags(ref), policy)
+        tag = newer_tag(ref.tag, await self.registry.tags(ref, fresh=fresh), policy)
         if tag is None:
             return None
         # Keep a digest pin pinned, to the new tag's digest.
-        digest = await self.registry.digest(ref, tag) if ref.digest else None
+        digest = await self.registry.digest(ref, tag, fresh=fresh) if ref.digest else None
         return ref.with_tag(tag, digest)
 
     async def _newer_digest(
-        self, ref: Reference, running: str | None
+        self, ref: Reference, running: str | None, fresh: bool = False
     ) -> tuple[Reference | None, str | None]:
         """The newer image, if any, and the digest to remember for an unpinned image."""
-        latest = await self.registry.digest(ref)
+        latest = await self.registry.digest(ref, fresh=fresh)
         if latest is None:
             raise ValueError(f"{ref.repository}:{ref.tag} doesn't exist on {ref.registry}.")
         if ref.digest:
@@ -181,8 +185,11 @@ class UpdateChecker:
         known = running or latest
         return (None if known == latest else ref.with_digest(latest)), known
 
-    async def check(self, stack_id: uuid.UUID) -> list[ImageCheck]:
-        """Check one stack now. Returns the stored results, or nothing if another check runs."""
+    async def check(self, stack_id: uuid.UUID, *, fresh: bool = False) -> list[ImageCheck]:
+        """Check one stack now. Returns the stored results, or nothing if another check runs.
+
+        `fresh` asks the registries again instead of using cached tag lookups.
+        """
         async with try_lock(self.engine, f"updates:{stack_id}") as acquired:
             if not acquired:
                 return []
@@ -194,9 +201,9 @@ class UpdateChecker:
                 )
                 if stack is None or stack.removed_at is not None:
                     return []
-                return await self._check(db, stack)
+                return await self._check(db, stack, fresh)
 
-    async def _check(self, db: AsyncSession, stack: Stack) -> list[ImageCheck]:
+    async def _check(self, db: AsyncSession, stack: Stack, fresh: bool = False) -> list[ImageCheck]:
         previous = {
             c.service: c
             for c in await db.scalars(select(ImageCheck).where(ImageCheck.stack_id == stack.id))
@@ -212,7 +219,7 @@ class UpdateChecker:
         findings = []
         for p in policies:
             seen = previous[p.service].seen_digest if p.service in previous else None
-            findings.append(await self._evaluate(p, running.get(p.service) or seen))
+            findings.append(await self._evaluate(p, running.get(p.service) or seen, fresh))
         new = [
             f
             for f in findings

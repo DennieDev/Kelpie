@@ -86,7 +86,7 @@ async def check_stack_updates(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Stack not found.")
     access.audit(db, "update.check", target=stack.name, stack_id=stack.id)
     await db.commit()
-    await checker.check(stack_id)
+    await checker.check(stack_id, fresh=True)
     db.expire_all()
     if request.app.state.jobs is not None:
         request.app.state.jobs.wake()
