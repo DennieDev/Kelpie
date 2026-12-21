@@ -3,6 +3,7 @@
 	import Badge from './Badge.svelte';
 	import { ago } from '../format';
 	import type { ImageCheck } from '../types';
+	import { tagOf } from '../updates';
 
 	let { checks, showStack = false }: { checks: ImageCheck[]; showStack?: boolean } = $props();
 
@@ -13,16 +14,6 @@
 		recorded: 'recorded',
 		failed: 'failed'
 	};
-
-	function tagOf(ref: string | null): string {
-		if (!ref) return '–';
-		const name = ref.split('@')[0];
-		const slash = name.lastIndexOf('/');
-		const colon = name.lastIndexOf(':');
-		const tag = colon > slash ? name.slice(colon + 1) : 'latest';
-		const digest = ref.includes('@') ? ` @${ref.split('@')[1].replace('sha256:', '').slice(0, 12)}` : '';
-		return tag + digest;
-	}
 
 	function policyText(c: ImageCheck): string {
 		const p = c.policy;

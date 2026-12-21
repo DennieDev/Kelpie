@@ -21,6 +21,7 @@
 		SystemInfo,
 		Task
 	} from '#lib/types.ts';
+	import { isPending } from '#lib/updates.ts';
 
 	// Cluster-wide views need a global role; with only stack roles, show stacks and deployments.
 	const cluster = can('viewer');
@@ -50,9 +51,7 @@
 	const updates = poll<ImageCheck[]>(() => '/updates', 60_000, { topics: ['image_checks'] });
 	const stacks = poll<Stack[]>(() => '/stacks', 60_000, { topics: STACK_TOPICS });
 	const drifted = $derived((stacks.data ?? []).filter((s) => s.drift?.length));
-	const pendingUpdates = $derived(
-		(updates.data ?? []).filter((c) => c.status === 'available' && c.action_taken !== 'committed')
-	);
+	const pendingUpdates = $derived((updates.data ?? []).filter(isPending));
 
 	const scans = poll<Scans>(() => '/vulnerabilities', 60_000, { topics: ['image_scans'] });
 	const vulnerable = $derived(

@@ -6,10 +6,13 @@
 	import { STACK_TOPICS } from '#lib/live.svelte.ts';
 	import { poll } from '#lib/poll.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
-	import type { Stack, StackHealth, UnmanagedStack } from '#lib/types.ts';
+	import type { ImageCheck, Stack, StackHealth, UnmanagedStack } from '#lib/types.ts';
+	import { isPending, updateLabel, updateSummary } from '#lib/updates.ts';
 
 	const stacks = poll<Stack[]>(() => '/stacks', 5000, { topics: STACK_TOPICS });
 	const health = poll<Record<string, StackHealth>>(() => '/stacks-health', 10_000);
+	const updates = poll<ImageCheck[]>(() => '/updates', 60_000, { topics: ['image_checks'] });
+	const pending = $derived(Map.groupBy((updates.data ?? []).filter(isPending), (c) => c.stack_id));
 	const unmanaged = can('admin')
 		? poll<UnmanagedStack[]>(() => '/unmanaged', 60_000, { topics: ['stacks'] })
 		: undefined;
@@ -52,12 +55,18 @@
 		</thead>
 		<tbody>
 			{#each stacks.data as s (s.id)}
+				{@const newer = s.removed_at ? [] : (pending.get(s.id) ?? [])}
 				<tr class:removed={s.removed_at}>
 					<td>
 						<span class="badges">
 							<a class="name" href="/stacks/{s.id}">{s.name}</a>
 							{#if s.removed_at}<Badge value="removed from git" tone="muted" />{/if}
 							{#if s.config_error}<Badge value="settings error" tone="bad" />{/if}
+							{#if newer.length}
+								<a href="/stacks/{s.id}?tab=updates" title={updateSummary(newer)}>
+									<Badge value={updateLabel(newer.length)} tone="warn" />
+								</a>
+							{/if}
 						</span>
 					</td>
 					<td>

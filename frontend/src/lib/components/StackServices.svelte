@@ -3,7 +3,8 @@
 	import { api, errorMessage } from '../api';
 	import { withEndpoint } from '../endpoint';
 	import { ago } from '../format';
-	import type { ContainerRow, ServiceRow, StackContainers } from '../types';
+	import type { ContainerRow, ImageCheck, ServiceRow, StackContainers } from '../types';
+	import { tagOf } from '../updates';
 	import Badge from './Badge.svelte';
 	import Icon from './Icon.svelte';
 
@@ -13,6 +14,7 @@
 		data,
 		operator,
 		drift = [],
+		updates = [],
 		deploying = false,
 		onchange
 	}: {
@@ -23,6 +25,8 @@
 		operator: boolean;
 		// How the running services differ from the last deploy, one "service: change" per line.
 		drift?: string[];
+		// Newer images that aren't in git yet.
+		updates?: ImageCheck[];
 		// A deployment of this stack is under way: every service is opened to follow it.
 		deploying?: boolean;
 		onchange: () => void;
@@ -208,6 +212,7 @@
 			{#each data.services as s (s.full_name)}
 				{@const open = isOpen(s)}
 				{@const failures = recentFailures(s)}
+				{@const newer = updates.find((c) => c.service === s.name)}
 				<tr class="service" class:open>
 					<td class="expand">
 						<button
@@ -240,7 +245,16 @@
 							{/if}
 						</span>
 					</td>
-					<td><code>{s.image}</code></td>
+					<td>
+						<span class="badges">
+							<code>{s.image}</code>
+							{#if newer}
+								<a href="/stacks/{stackId}?tab=updates" title={newer.candidate_ref}>
+									<Badge value="{tagOf(newer.candidate_ref)} available" tone="warn" />
+								</a>
+							{/if}
+						</span>
+					</td>
 					<td>
 						{#if scaling?.name === s.name}
 							<form class="scale" onsubmit={(e) => scale(s, e)}>

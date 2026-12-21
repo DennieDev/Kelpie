@@ -28,6 +28,7 @@
 		Stack,
 		StackContainers
 	} from '#lib/types.ts';
+	import { isPending, updateLabel, updateSummary } from '#lib/updates.ts';
 
 	const id = $derived(page.params.id ?? '');
 	const tab = $derived(page.url.searchParams.get('tab') ?? 'services');
@@ -51,8 +52,8 @@
 		topics: ['image_checks'],
 		match: onStack(() => id)
 	});
-	const availableUpdates = $derived(
-		(updates.data ?? []).filter((c) => c.status === 'available').length
+	const pendingUpdates = $derived(
+		stack.data?.removed_at ? [] : (updates.data ?? []).filter(isPending)
 	);
 	let checking = $state(false);
 	const scans = poll<Scans>(() => `/stacks/${id}/vulnerabilities`, 60_000, {
@@ -217,6 +218,11 @@
 				<Badge value={s.type === 'swarm' ? 'swarm' : 'compose'} tone="muted" />
 				{#if s.removed_at}<Badge value="removed from git" tone="bad" />{/if}
 				{#if drifted}<Badge value="drifted" tone="warn" />{/if}
+				{#if pendingUpdates.length}
+					<a href="?tab=updates" title={updateSummary(pendingUpdates)}>
+						<Badge value={updateLabel(pendingUpdates.length)} tone="warn" />
+					</a>
+				{/if}
 			</h1>
 			<p class="subtitle">
 				<a href="/repositories/{s.repository.id}">{s.repository.name}</a> · <code>{s.path}</code>
@@ -332,7 +338,7 @@
 		<a href="?tab=services" class:active={tab === 'services'}>Services</a>
 		<a href="?tab=history" class:active={tab === 'history'}>History</a>
 		<a href="?tab=updates" class:active={tab === 'updates'}>
-			Image updates{#if availableUpdates}<span class="count">{availableUpdates}</span>{/if}
+			Image updates{#if pendingUpdates.length}<span class="count">{pendingUpdates.length}</span>{/if}
 		</a>
 		<a href="?tab=vulnerabilities" class:active={tab === 'vulnerabilities'}>
 			Vulnerabilities{#if severe}<span class="count bad">{severe}</span>{/if}
@@ -421,6 +427,7 @@
 				data={containers.data}
 				operator={can('operator', s.id)}
 				drift={drifted ? (s.drift ?? []) : []}
+				updates={pendingUpdates}
 				onchange={() => {
 					containers.refresh();
 					stack.refresh();
