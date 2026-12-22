@@ -9,8 +9,8 @@ Report it privately through GitHub: on the repository's **Security** tab, choose
 vulnerability**. Include what you found, how to reproduce it, and the version or commit you
 tested.
 
-Kelpie is maintained as a hobby, so replies and fixes are best effort, without a fixed response
-time. Once a fix is released, the advisory is published, with credit to you unless you'd rather
+Kelpie is maintained in my spare time, so replies and fixes are best effort. I try to respond as
+soon as I can. Once a fix is released, the advisory is published, with credit to you unless you'd rather
 stay anonymous.
 
 ## Supported versions
