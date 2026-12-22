@@ -256,6 +256,11 @@ message becomes the release notes, above the generated changelog. The release wo
 publishes `ghcr.io/denniedev/kelpie` for amd64 and arm64, and creates the GitHub release.
 Pre-releases don't move `latest`.
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and
+[SECURITY.md](SECURITY.md) for reporting security problems.
+
 ## License
 
 AGPL-3.0-or-later. See [LICENSE](LICENSE).
